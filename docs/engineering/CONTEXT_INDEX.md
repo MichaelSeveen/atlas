@@ -39,7 +39,7 @@ Source: [product charter §5–6](../atlas-prd/00-master/00_PRODUCT_CHARTER.md),
 
 ### Delivery order and obligations
 
-Current delivery is Phase 01 after bounded Phase 00 closure. S01 planning, S02
+Current delivery is planning-only Phase 02 after bounded Phase 00 and Phase 01 closure. Phase 01 S01 planning, S02
 contract/decision closure, S03 Identity/Audit persistence plus recovery revalidation, and S04
 synthetic OIDC BFF/session lifecycle are complete at their bounded evidence depth. S04 closes its
 customer/merchant session boundary, workforce baseline denial, durable step-up idempotency, live
@@ -65,8 +65,10 @@ six-persona synthetic acceptance, adversarial browser proof, operational exercis
 phase closure are complete at bounded local/reference evidence depth. Administrator removal and
 break-glass remain fail-closed. Static, live/recovery/browser, history/security, and focused
 supply-chain lanes have discrete passing evidence. The copy-ready [Phase 02 kickoff
-prompt](PHASE-02-KICKOFF-PROMPT.md) starts planning-only `P02-S01`; all 26 Phase 02 requirements
-remain Planned. Hard
+prompt](PHASE-02-KICKOFF-PROMPT.md) has started planning-only `P02-S01`. The [Phase 02 audit and
+execution plan](PHASE-02-PLAN.md) records the exact 26 Planned rows, 12 absent proposed operations,
+24 unresolved decisions, fail-closed future surfaces, and the focused slice sequence; it adds no
+Customer/KYC/privacy or financial runtime. Hard
 order is `00 → {01,03}`,
 `01 → 02`, `{01,02,04} → 05`,
 `03 → 04`, `05 → 06 → 07`, `{01,07} → 08`, `{07,08} → 09`, `{05,09} → 10 → 11 → 12 → 13`.
@@ -103,7 +105,7 @@ Every completed requirement needs stable IDs, tests/review, evidence, an owner, 
 |---|---|---|
 | 00 — Engineering foundation | [PHASE-00](../atlas-prd/02-phases/PHASE-00_ENGINEERING_FOUNDATION.md) | Complete for the bounded synthetic feature-free topology; revalidate ADR 0013 triggers |
 | 01 — Identity/access/tenancy | [PHASE-01](../atlas-prd/02-phases/PHASE-01_IDENTITY_ACCESS_TENANCY.md) | Complete at bounded synthetic local/reference evidence depth; preserve fail-closed administrator-removal/break-glass/future-action limitations |
-| 02 — Customer/KYC/privacy | [PHASE-02](../atlas-prd/02-phases/PHASE-02_CUSTOMER_KYC_PRIVACY.md) | Next planning scope: customer lifecycle, synthetic KYC, consent, restrictions, retention; no implementation before contract/decision closure |
+| 02 — Customer/KYC/privacy | [PHASE-02](../atlas-prd/02-phases/PHASE-02_CUSTOMER_KYC_PRIVACY.md) | P02-S01 planning has begun: customer lifecycle, synthetic KYC, consent, restrictions, retention; all 26 rows remain Planned and no implementation precedes P02-S02 contract/decision closure |
 | 03 — Ledger core | [PHASE-03](../atlas-prd/02-phases/PHASE-03_LEDGER_CORE.md) | Chart of accounts, journal/posting, reversal, projection, period/FX foundation |
 | 04 — Wallets/holds | [PHASE-04](../atlas-prd/02-phases/PHASE-04_WALLETS_BALANCES_HOLDS.md) | Wallet lifecycle, balances, reservation/capture/release, freezes |
 | 05 — Risk/limits | [PHASE-05](../atlas-prd/02-phases/PHASE-05_RISK_POLICY_AND_LIMITS.md) | Versioned deterministic policies, limits, decisions, reviews |
@@ -122,6 +124,8 @@ Every completed requirement needs stable IDs, tests/review, evidence, an owner, 
 - [Phase 00 audit and execution plan](PHASE-00-PLAN.md)
 - [Phase 01 audit and execution plan](PHASE-01-PLAN.md)
 - [Phase 02 clean-start kickoff prompt](PHASE-02-KICKOFF-PROMPT.md)
+- [Phase 02 audit and execution plan](PHASE-02-PLAN.md)
+- [Phase 02 S01 planning audit evidence](../../evidence/phase-02/architecture/S01-canonical-audit-and-execution-planning.md)
 - [Synthetic local environment and S04 commands](LOCAL_ENVIRONMENT.md)
 - [Database foundation and S05 commands](DATABASE_FOUNDATION.md)
 - [S06 Phase 00 threat model](../security/PHASE-00-THREAT-MODEL.md)

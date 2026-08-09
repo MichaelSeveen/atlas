@@ -530,6 +530,408 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/v1/customers": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Idempotently bootstrap the Customer linked to the current customer principal
+         * @description Contract-only in P02-S02. Exactly one Customer may exist for the authenticated customer principal and immutable tenant; workforce and machine principals are denied.
+         */
+        readonly post: operations["createCustomer"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/customers/{customer_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        /** Read the authorized self or purpose-bound masked Customer projection */
+        readonly get: operations["getCustomer"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Correct the explicit writable Customer profile fields
+         * @description Unknown or duplicate fields, empty patches, and attempts to set lifecycle, KYC, restriction, identity, tenancy, or version fields are rejected. Corrections append history and never rewrite historical facts.
+         */
+        readonly patch: operations["updateCustomerProfile"];
+        readonly trace?: never;
+    };
+    readonly "/v1/customers/{customer_id}/contact-points": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        /** List authorized self or purpose-bound masked contact points */
+        readonly get: operations["listCustomerContactPoints"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/customers/{customer_id}/contact-change-requests": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Start a verified contact change under fresh action-bound step-up
+         * @description Requires a fresh `customer.contact.change` step-up when the owning P02-S04 runtime adds that action. P02-S02 does not activate the existing Phase 01 step-up handler.
+         */
+        readonly post: operations["createContactChangeRequest"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/customers/{customer_id}/contact-change-requests/{request_id}/verifications": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+                readonly request_id: components["parameters"]["ContactChangeRequestId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** Prove possession of the synthetic destination contact */
+        readonly post: operations["verifyContactChangeRequest"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/customers/{customer_id}/contact-change-requests/{request_id}/activations": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+                readonly request_id: components["parameters"]["ContactChangeRequestId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Activate a verified contact after cooling off and revoke all customer sessions
+         * @description Requires a new fresh `customer.contact.change` step-up. Activation rechecks contact, restriction, session, and authorization versions in the transaction; success revokes the caller and returns no new cookie.
+         */
+        readonly post: operations["activateContactChangeRequest"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/customers/{customer_id}/contact-change-requests/{request_id}/cancellations": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+                readonly request_id: components["parameters"]["ContactChangeRequestId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** Cancel a nonterminal contact change request */
+        readonly post: operations["cancelContactChangeRequest"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/kyc/cases": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** List authorized Customer cases or the purpose-bound workforce review queue */
+        readonly get: operations["listKYCCases"];
+        readonly put?: never;
+        /** Create the current Customer's single nonterminal KYC case */
+        readonly post: operations["createKYCCase"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/kyc/cases/{case_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly case_id: components["parameters"]["CaseId"];
+            };
+            readonly cookie?: never;
+        };
+        /** Read a Customer-safe or purpose-bound masked KYC case projection */
+        readonly get: operations["getKYCCase"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/kyc/cases/{case_id}/submissions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly case_id: components["parameters"]["CaseId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Durably accept allowed synthetic fields before provider dispatch
+         * @description The transaction records the submission attempt and field hash before any external adapter call. A callback may arrive before this HTTP response without regressing state.
+         */
+        readonly post: operations["submitKYCCase"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/kyc/cases/{case_id}/decisions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly case_id: components["parameters"]["CaseId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Append a purpose-bound workforce KYC decision
+         * @description Risk only. Requires `kyc_review`, fresh phishing-resistant step-up bound to `customer.kyc.decision`, current role and case version. It never overwrites the provider result.
+         */
+        readonly post: operations["decideKYCCase"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/provider-callbacks/kyc": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Authenticate and durably ingest a deterministic synthetic KYC callback
+         * @description Signature verification uses the exact raw request bytes before semantic mutation. Identical provider/event/body replay returns the durable 202 result; a reused event ID with a different raw-body digest returns 409 and is quarantined.
+         */
+        readonly post: operations["receiveKYCProviderCallback"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/privacy/notices/current": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Read the currently applicable immutable privacy notice or terms version */
+        readonly get: operations["getCurrentPrivacyNotice"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/privacy/notices/{notice_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly notice_id: components["parameters"]["NoticeId"];
+            };
+            readonly cookie?: never;
+        };
+        /** Read one immutable historical notice or terms version */
+        readonly get: operations["getPrivacyNotice"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/privacy/acknowledgements": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Record presentation or acceptance of the current applicable version
+         * @description Mandatory processing is never conditioned on optional consent. A stale applicable version is rejected with 409 and must be presented again.
+         */
+        readonly post: operations["createPrivacyAcknowledgement"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/privacy/preferences": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Read current optional communications preferences for customer self */
+        readonly get: operations["getPrivacyPreferences"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /** Change or withdraw granular optional communications preferences */
+        readonly patch: operations["updatePrivacyPreferences"];
+        readonly trace?: never;
+    };
+    readonly "/v1/privacy/retention-runs": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Create a deterministic retention dry-run job
+         * @description Workforce privacy operation. Only `dry_run` exists; deletion, export, and account closure are absent and rejected in Phase 02.
+         */
+        readonly post: operations["createRetentionDryRun"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/privacy/retention-runs/{run_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly run_id: components["parameters"]["RetentionRunId"];
+            };
+            readonly cookie?: never;
+        };
+        /** Read deterministic retention dry-run status and manifest identity */
+        readonly get: operations["getRetentionDryRun"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/customers/{customer_id}/restrictions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        /** List independent restrictions and the deterministic effective projection */
+        readonly get: operations["listCustomerRestrictions"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/v1/customers/{customer_id}/restriction-requests": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Add, correct, remove, or weaken a restriction under typed policy
+         * @description Add or strictly tighten may execute directly for an authorized Risk analyst. Remove or weaken always creates the typed `customer.restriction.change.v1` maker-checker approval. Both paths recheck the exact customer policy version and write Audit atomically.
+         */
+        readonly post: operations["createCustomerRestrictionRequest"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/v1/wallets": {
         readonly parameters: {
             readonly query?: never;
@@ -1051,6 +1453,319 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         readonly OpaqueId: string;
+        readonly SHA256Hex: string;
+        readonly CreateCustomerRequest: {
+            readonly profile: components["schemas"]["CustomerProfileInput"];
+        };
+        readonly CustomerProfileInput: {
+            readonly display_name: string;
+            /** Format: date */
+            readonly date_of_birth: string;
+            readonly residential_address: components["schemas"]["CustomerAddress"];
+        };
+        readonly UpdateCustomerProfileRequest: {
+            readonly display_name?: string;
+            /** Format: date */
+            readonly date_of_birth?: string;
+            readonly residential_address?: components["schemas"]["CustomerAddress"];
+        };
+        readonly CustomerAddress: {
+            readonly line1: string;
+            readonly line2?: string | null;
+            readonly city: string;
+            readonly region?: string | null;
+            readonly postal_code?: string | null;
+            readonly country_code: string;
+        };
+        /** @enum {string} */
+        readonly CustomerLifecycleState: "pending_profile" | "pending_verification" | "active" | "verification_failed" | "closing" | "closed";
+        readonly Customer: {
+            readonly id: components["schemas"]["OpaqueId"];
+            readonly lifecycle_state: components["schemas"]["CustomerLifecycleState"];
+            /** @description Derived from all active restrictions; never stored as lifecycle state. */
+            readonly effective_restricted: boolean;
+            readonly profile: components["schemas"]["CustomerProfileInput"];
+            readonly kyc_tier: components["schemas"]["KYCTier"];
+            readonly policy_version: number;
+            readonly version: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /** @enum {string} */
+        readonly ContactPointType: "email" | "phone";
+        readonly ContactPoint: {
+            readonly id: components["schemas"]["OpaqueId"];
+            readonly type: components["schemas"]["ContactPointType"];
+            readonly masked_value: string;
+            readonly verified: boolean;
+            /** Format: date-time */
+            readonly verified_at?: string | null;
+            /** Format: date-time */
+            readonly superseded_at?: string | null;
+            readonly version: number;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        readonly CreateContactChangeRequest: {
+            readonly type: components["schemas"]["ContactPointType"];
+            /** @description Synthetic email or phone destination. It is encrypted and never echoed. */
+            readonly new_value: string;
+        };
+        /** @enum {string} */
+        readonly ContactChangeState: "pending_verification" | "verified_cooling_off" | "activated" | "cancelled" | "expired";
+        readonly ContactChangeRequest: {
+            readonly id: components["schemas"]["OpaqueId"];
+            readonly customer_id: components["schemas"]["OpaqueId"];
+            readonly type: components["schemas"]["ContactPointType"];
+            readonly masked_new_value: string;
+            readonly state: components["schemas"]["ContactChangeState"];
+            /** Format: date-time */
+            readonly verification_expires_at: string;
+            /** Format: date-time */
+            readonly activation_not_before?: string | null;
+            /** Format: date-time */
+            readonly activated_at?: string | null;
+            /** Format: date-time */
+            readonly cancelled_at?: string | null;
+            readonly version: number;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        readonly VerifyContactChangeRequest: {
+            /** @description Synthetic out-of-band value; stored only as a SHA-256 verifier and never replayed. */
+            readonly verification_code: string;
+        };
+        readonly CancelContactChangeRequest: {
+            /** @enum {string} */
+            readonly reason: "customer_cancelled" | "suspected_takeover" | "destination_unavailable";
+        };
+        /** @enum {string} */
+        readonly KYCCaseState: "collecting" | "submitted" | "provider_pending" | "review_required" | "approved" | "rejected" | "expired";
+        /** @enum {string} */
+        readonly KYCSyntheticScenario: "kyc_approve_v1" | "kyc_review_v1" | "kyc_reject_v1" | "kyc_duplicate_v1" | "kyc_timeout_then_approve_v1" | "kyc_callback_before_response_v1" | "kyc_late_contradiction_v1";
+        /** @enum {string} */
+        readonly KYCAssuranceLevel: "unverified" | "synthetic_basic" | "synthetic_enhanced";
+        /** @enum {string} */
+        readonly KYCTier: "tier_0" | "tier_1" | "tier_2";
+        readonly CreateKYCCaseRequest: {
+            readonly customer_id: components["schemas"]["OpaqueId"];
+        };
+        readonly SubmitKYCCaseRequest: {
+            readonly display_name: string;
+            /** Format: date */
+            readonly date_of_birth: string;
+            readonly residential_address: components["schemas"]["CustomerAddress"];
+            readonly contact_point_ids: readonly components["schemas"]["OpaqueId"][];
+        };
+        readonly KYCEvidenceMetadata: {
+            readonly id: components["schemas"]["OpaqueId"];
+            /** @enum {string} */
+            readonly kind: "submitted_field_manifest" | "synthetic_review_signal" | "synthetic_duplicate_signal";
+            readonly sha256: components["schemas"]["SHA256Hex"];
+            readonly size_bytes: number;
+            /** @enum {string} */
+            readonly content_type: "application/json" | "text/plain; charset=utf-8";
+            /** @enum {string} */
+            readonly retention_class: "kyc_case_metadata" | "kyc_synthetic_evidence";
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        readonly KYCDecision: {
+            readonly id: components["schemas"]["OpaqueId"];
+            /** @enum {string} */
+            readonly source: "synthetic_provider" | "risk_analyst" | "system_expiry";
+            /** @enum {string} */
+            readonly decision: "approved" | "rejected" | "review_required" | "expired";
+            /** @enum {string} */
+            readonly reason_code: "synthetic_match" | "synthetic_mismatch" | "synthetic_duplicate" | "synthetic_review" | "synthetic_expired" | "evidence_consistent" | "evidence_insufficient" | "duplicate_resolved" | "duplicate_unresolved" | "policy_exception_denied";
+            readonly assurance_level: components["schemas"]["KYCAssuranceLevel"];
+            readonly factors?: readonly ("profile_consistency" | "contact_verification" | "duplicate_signal" | "provider_assurance" | "evidence_integrity")[];
+            /** @description Purpose-bound escaped plain-text projection; absent from customer self views. */
+            readonly note?: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        readonly KYCCase: {
+            readonly id: components["schemas"]["CaseId"];
+            readonly customer_id: components["schemas"]["OpaqueId"];
+            readonly state: components["schemas"]["KYCCaseState"];
+            readonly tier: components["schemas"]["KYCTier"];
+            readonly assurance_level: components["schemas"]["KYCAssuranceLevel"];
+            readonly submission_count: number;
+            readonly provider_reference_hint?: string | null;
+            readonly evidence: readonly components["schemas"]["KYCEvidenceMetadata"][];
+            readonly decisions: readonly components["schemas"]["KYCDecision"][];
+            /** Format: date-time */
+            readonly expires_at?: string | null;
+            readonly version: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        readonly CreateKYCDecisionRequest: {
+            /** @enum {string} */
+            readonly decision: "approved" | "rejected";
+            /** @enum {string} */
+            readonly reason_code: "evidence_consistent" | "evidence_insufficient" | "duplicate_resolved" | "duplicate_unresolved" | "policy_exception_denied";
+            readonly factors: readonly ("profile_consistency" | "contact_verification" | "duplicate_signal" | "provider_assurance" | "evidence_integrity")[];
+            /** @description Plain text only; subject to server detection/redaction and never emitted to telemetry. */
+            readonly note?: string | null;
+        };
+        readonly KYCProviderCallback: {
+            /** @constant */
+            readonly provider_alias: "synthetic_kyc";
+            readonly provider_reference: string;
+            readonly customer_id: components["schemas"]["OpaqueId"];
+            readonly case_id: components["schemas"]["CaseId"];
+            readonly submission_id: components["schemas"]["OpaqueId"];
+            readonly request_fingerprint: components["schemas"]["SHA256Hex"];
+            /** @enum {string} */
+            readonly outcome: "approved" | "rejected" | "review_required" | "duplicate" | "expired";
+            /** @enum {string} */
+            readonly reason_code: "synthetic_match" | "synthetic_mismatch" | "synthetic_duplicate" | "synthetic_review" | "synthetic_expired";
+            readonly assurance_level: components["schemas"]["KYCAssuranceLevel"];
+            /** Format: date-time */
+            readonly occurred_at: string;
+        };
+        readonly KYCProviderCallbackAccepted: {
+            readonly event_id: string;
+            /** @enum {string} */
+            readonly disposition: "applied" | "recorded_no_transition" | "quarantined_binding_mismatch" | "replayed";
+            /** Format: date-time */
+            readonly recorded_at: string;
+        };
+        /** @enum {string} */
+        readonly PrivacyNoticeType: "privacy_notice" | "terms";
+        /** @enum {string} */
+        readonly PrivacyNoticeChannel: "web" | "mobile_web";
+        readonly PrivacyNotice: {
+            readonly id: components["schemas"]["OpaqueId"];
+            readonly type: components["schemas"]["PrivacyNoticeType"];
+            readonly version: string;
+            readonly locale: string;
+            readonly channel: components["schemas"]["PrivacyNoticeChannel"];
+            /** @constant */
+            readonly population: "customer";
+            readonly content_markdown: string;
+            readonly sha256: components["schemas"]["SHA256Hex"];
+            /** Format: date-time */
+            readonly effective_at: string;
+            /** Format: date-time */
+            readonly superseded_at?: string | null;
+        };
+        readonly CreatePrivacyAcknowledgementRequest: {
+            readonly notice_id: components["schemas"]["OpaqueId"];
+            /** @enum {string} */
+            readonly evidence_kind: "presented" | "accepted";
+            readonly locale: string;
+            readonly channel: components["schemas"]["PrivacyNoticeChannel"];
+            /** Format: date-time */
+            readonly presented_at: string;
+        };
+        readonly PrivacyAcknowledgement: {
+            readonly id: components["schemas"]["OpaqueId"];
+            readonly notice_id: components["schemas"]["OpaqueId"];
+            /** @enum {string} */
+            readonly evidence_kind: "presented" | "accepted";
+            readonly locale: string;
+            readonly channel: components["schemas"]["PrivacyNoticeChannel"];
+            /** Format: date-time */
+            readonly presented_at: string;
+            /** Format: date-time */
+            readonly recorded_at: string;
+        };
+        /** @enum {string} */
+        readonly PrivacyPreferencePurpose: "product_updates" | "research" | "partner_marketing";
+        /** @enum {string} */
+        readonly PrivacyPreferenceChannel: "email" | "sms" | "push";
+        readonly PrivacyPreference: {
+            readonly purpose: components["schemas"]["PrivacyPreferencePurpose"];
+            readonly channel: components["schemas"]["PrivacyPreferenceChannel"];
+            readonly enabled: boolean;
+        };
+        readonly PrivacyPreferences: {
+            readonly items: readonly components["schemas"]["PrivacyPreference"][];
+            readonly version: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        readonly UpdatePrivacyPreferencesRequest: {
+            readonly items: readonly components["schemas"]["PrivacyPreference"][];
+        };
+        readonly CreateRetentionRunRequest: {
+            /** @constant */
+            readonly mode: "dry_run";
+            readonly policy_version: string;
+            /** Format: date-time */
+            readonly snapshot_at: string;
+        };
+        readonly RetentionRun: {
+            readonly id: components["schemas"]["OpaqueId"];
+            /** @constant */
+            readonly mode: "dry_run";
+            /** @enum {string} */
+            readonly status: "pending" | "running" | "completed" | "failed";
+            readonly policy_version: string;
+            /** Format: date-time */
+            readonly snapshot_at: string;
+            readonly source_revision: string;
+            readonly candidate_count: number;
+            readonly manifest_sha256?: components["schemas"]["SHA256Hex"] | null;
+            readonly failure_code?: string | null;
+            readonly version: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly completed_at?: string | null;
+        };
+        /** @enum {string} */
+        readonly CustomerRestrictionType: "kyc_refresh_required" | "contact_change_cooling_off" | "suspected_account_takeover" | "duplicate_identity_review" | "manual_risk_hold";
+        /** @enum {string} */
+        readonly CustomerRestrictionScope: "all_high_risk_actions" | "future_money_movement" | "profile_and_contact" | "future_merchant_access";
+        /** @enum {string} */
+        readonly CustomerRestrictionStatus: "scheduled" | "active" | "expired" | "corrected" | "removed" | "superseded";
+        readonly CustomerRestriction: {
+            readonly id: components["schemas"]["OpaqueId"];
+            readonly type: components["schemas"]["CustomerRestrictionType"];
+            readonly scope: components["schemas"]["CustomerRestrictionScope"];
+            readonly status: components["schemas"]["CustomerRestrictionStatus"];
+            /** @enum {string} */
+            readonly source?: "customer_policy" | "kyc_provider" | "risk_analyst" | "security_response" | "system_expiry";
+            /** @enum {string} */
+            readonly reason_code: "kyc_expired" | "kyc_downgraded" | "contact_changed" | "account_takeover_signal" | "duplicate_identity_signal" | "manual_risk_review" | "record_correction";
+            /** Format: date-time */
+            readonly effective_at: string;
+            /** Format: date-time */
+            readonly expires_at?: string | null;
+            readonly version: number;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        readonly CustomerRestrictionSet: {
+            readonly data: readonly components["schemas"]["CustomerRestriction"][];
+            readonly effective_scopes: readonly components["schemas"]["CustomerRestrictionScope"][];
+            readonly customer_policy_version: number;
+        };
+        readonly CreateCustomerRestrictionRequest: {
+            /** @enum {string} */
+            readonly action: "add" | "correct" | "remove";
+            readonly target_restriction_id?: components["schemas"]["OpaqueId"] | null;
+            readonly target_restriction_version?: number | null;
+            readonly expected_customer_policy_version: number;
+            readonly type: components["schemas"]["CustomerRestrictionType"];
+            readonly scope: components["schemas"]["CustomerRestrictionScope"];
+            /** @enum {string} */
+            readonly reason_code: "kyc_expired" | "kyc_downgraded" | "contact_changed" | "account_takeover_signal" | "duplicate_identity_signal" | "manual_risk_review" | "record_correction";
+            /** Format: date-time */
+            readonly effective_at: string;
+            /** Format: date-time */
+            readonly expires_at?: string | null;
+        };
+        /** @enum {string} */
+        readonly CustomerPurpose: "self_service" | "customer_support" | "kyc_review" | "restriction_review" | "privacy_operations" | "retention_review";
         readonly Liveness: {
             /** @constant */
             readonly status: "alive";
@@ -1824,6 +2539,10 @@ export interface components {
          *     and the field rule's exact purpose both allow disclosure.
          */
         readonly XAtlasPurpose: components["schemas"]["Purpose"];
+        /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+        readonly XAtlasCustomerPurpose: components["schemas"]["CustomerPurpose"];
+        /** @description Protected deterministic scenario selector accepted only in an explicitly synthetic test environment; every other environment rejects it. */
+        readonly XAtlasSyntheticScenario: components["schemas"]["KYCSyntheticScenario"];
         readonly AuthPopulation: "customer" | "merchant" | "workforce";
         /** @description Same-origin relative application path selected from the server allow-list. */
         readonly ReturnTo: string;
@@ -1841,6 +2560,10 @@ export interface components {
         readonly MemberId: components["schemas"]["OpaqueId"];
         readonly APICredentialId: components["schemas"]["OpaqueId"];
         readonly ApprovalId: components["schemas"]["OpaqueId"];
+        readonly CustomerId: components["schemas"]["OpaqueId"];
+        readonly ContactChangeRequestId: components["schemas"]["OpaqueId"];
+        readonly NoticeId: components["schemas"]["OpaqueId"];
+        readonly RetentionRunId: components["schemas"]["OpaqueId"];
         readonly WalletId: components["schemas"]["WalletId"];
         readonly BeneficiaryId: components["schemas"]["BeneficiaryId"];
         readonly TransferId: components["schemas"]["TransferId"];
@@ -2941,6 +3664,885 @@ export interface operations {
             readonly 404: components["responses"]["NotFoundOrConcealed"];
             readonly 409: components["responses"]["Conflict"];
             readonly 412: components["responses"]["PreconditionFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly createCustomer: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CreateCustomerRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Customer created, or the persisted identical response returned on replay */
+            readonly 201: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly Location: components["headers"]["Location"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Customer"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly getCustomer: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: {
+                /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+                readonly "X-Atlas-Purpose"?: components["parameters"]["XAtlasCustomerPurpose"];
+            };
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Authorized Customer projection */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Customer"];
+                };
+            };
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+        };
+    };
+    readonly updateCustomerProfile: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                readonly "If-Match": components["parameters"]["IfMatch"];
+            };
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["UpdateCustomerProfileRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Customer profile corrected */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Customer"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 412: components["responses"]["PreconditionFailed"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly listCustomerContactPoints: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: {
+                /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+                readonly "X-Atlas-Purpose"?: components["parameters"]["XAtlasCustomerPurpose"];
+            };
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Contact-point projection with values masked according to field policy */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: readonly components["schemas"]["ContactPoint"][];
+                    };
+                };
+            };
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+        };
+    };
+    readonly createContactChangeRequest: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                readonly "If-Match": components["parameters"]["IfMatch"];
+            };
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CreateContactChangeRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending contact verification created without disclosing a verification code */
+            readonly 201: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly Location: components["headers"]["Location"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ContactChangeRequest"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["StepUpRequired"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 412: components["responses"]["PreconditionFailed"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 429: components["responses"]["RateLimited"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly verifyContactChangeRequest: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                readonly "If-Match": components["parameters"]["IfMatch"];
+            };
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+                readonly request_id: components["parameters"]["ContactChangeRequestId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["VerifyContactChangeRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Contact verified and fixed 24-hour cooling-off interval started */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ContactChangeRequest"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 412: components["responses"]["PreconditionFailed"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 429: components["responses"]["RateLimited"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly activateContactChangeRequest: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                readonly "If-Match": components["parameters"]["IfMatch"];
+            };
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+                readonly request_id: components["parameters"]["ContactChangeRequestId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Contact activated and all customer sessions revoked atomically */
+            readonly 204: {
+                headers: {
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["StepUpRequired"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 412: components["responses"]["PreconditionFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly cancelContactChangeRequest: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                readonly "If-Match": components["parameters"]["IfMatch"];
+            };
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+                readonly request_id: components["parameters"]["ContactChangeRequestId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CancelContactChangeRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Contact change request cancelled */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ContactChangeRequest"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 412: components["responses"]["PreconditionFailed"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly listKYCCases: {
+        readonly parameters: {
+            readonly query?: {
+                readonly page_size?: components["parameters"]["PageSize"];
+                readonly cursor?: components["parameters"]["Cursor"];
+                readonly state?: components["schemas"]["KYCCaseState"];
+                readonly customer_id?: components["schemas"]["OpaqueId"];
+            };
+            readonly header?: {
+                /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+                readonly "X-Atlas-Purpose"?: components["parameters"]["XAtlasCustomerPurpose"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Authorized KYC case page; filtering precedes totals and cursor construction */
+            readonly 200: {
+                headers: {
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: readonly components["schemas"]["KYCCase"][];
+                        readonly page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+        };
+    };
+    readonly createKYCCase: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Protected deterministic scenario selector accepted only in an explicitly synthetic test environment; every other environment rejects it. */
+                readonly "X-Atlas-Synthetic-Scenario"?: components["parameters"]["XAtlasSyntheticScenario"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CreateKYCCaseRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Collecting KYC case created */
+            readonly 201: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly Location: components["headers"]["Location"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["KYCCase"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly getKYCCase: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: {
+                /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+                readonly "X-Atlas-Purpose"?: components["parameters"]["XAtlasCustomerPurpose"];
+            };
+            readonly path: {
+                readonly case_id: components["parameters"]["CaseId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Authorized KYC case projection; raw provider payloads and evidence objects are never returned */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["KYCCase"];
+                };
+            };
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+        };
+    };
+    readonly submitKYCCase: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                readonly "If-Match": components["parameters"]["IfMatch"];
+                /** @description Protected deterministic scenario selector accepted only in an explicitly synthetic test environment; every other environment rejects it. */
+                readonly "X-Atlas-Synthetic-Scenario"?: components["parameters"]["XAtlasSyntheticScenario"];
+            };
+            readonly path: {
+                readonly case_id: components["parameters"]["CaseId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SubmitKYCCaseRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Submission durably accepted for deterministic provider processing */
+            readonly 202: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly Location: components["headers"]["Location"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["KYCCase"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 412: components["responses"]["PreconditionFailed"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly decideKYCCase: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                readonly "If-Match": components["parameters"]["IfMatch"];
+                /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+                readonly "X-Atlas-Purpose"?: components["parameters"]["XAtlasCustomerPurpose"];
+            };
+            readonly path: {
+                readonly case_id: components["parameters"]["CaseId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CreateKYCDecisionRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Manual decision appended and case projection returned */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["KYCCase"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["StepUpRequired"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 412: components["responses"]["PreconditionFailed"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly receiveKYCProviderCallback: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                readonly "X-Atlas-Provider-Key-Id": string;
+                readonly "X-Atlas-Provider-Timestamp": string;
+                readonly "X-Atlas-Provider-Event-Id": string;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["KYCProviderCallback"];
+            };
+        };
+        readonly responses: {
+            /** @description Callback authenticated and recorded, including an identical replay or a quarantined binding mismatch */
+            readonly 202: {
+                headers: {
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["KYCProviderCallbackAccepted"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 413: components["responses"]["RequestTooLarge"];
+            readonly 415: components["responses"]["UnsupportedMediaType"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly getCurrentPrivacyNotice: {
+        readonly parameters: {
+            readonly query: {
+                readonly type: components["schemas"]["PrivacyNoticeType"];
+                readonly population: "customer";
+                readonly locale: string;
+                readonly channel: components["schemas"]["PrivacyNoticeChannel"];
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Current applicable immutable version */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PrivacyNotice"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+        };
+    };
+    readonly getPrivacyNotice: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly notice_id: components["parameters"]["NoticeId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Immutable historical version */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PrivacyNotice"];
+                };
+            };
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+        };
+    };
+    readonly createPrivacyAcknowledgement: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CreatePrivacyAcknowledgementRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Immutable presentation or acceptance evidence created */
+            readonly 201: {
+                headers: {
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly Location: components["headers"]["Location"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PrivacyAcknowledgement"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly getPrivacyPreferences: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Current optional preference projection; all absent choices default false */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PrivacyPreferences"];
+                };
+            };
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+        };
+    };
+    readonly updatePrivacyPreferences: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                readonly "If-Match": components["parameters"]["IfMatch"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["UpdatePrivacyPreferencesRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Preference projection updated and immutable history appended */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PrivacyPreferences"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 412: components["responses"]["PreconditionFailed"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly createRetentionDryRun: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+                readonly "X-Atlas-Purpose"?: components["parameters"]["XAtlasCustomerPurpose"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CreateRetentionRunRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Durable PostgreSQL dry-run job created for future worker polling */
+            readonly 202: {
+                headers: {
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly Location: components["headers"]["Location"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RetentionRun"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 422: components["responses"]["ValidationFailed"];
+            readonly 503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    readonly getRetentionDryRun: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: {
+                /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+                readonly "X-Atlas-Purpose"?: components["parameters"]["XAtlasCustomerPurpose"];
+            };
+            readonly path: {
+                readonly run_id: components["parameters"]["RetentionRunId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Authorized dry-run status */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["RetentionRun"];
+                };
+            };
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+        };
+    };
+    readonly listCustomerRestrictions: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: {
+                /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+                readonly "X-Atlas-Purpose"?: components["parameters"]["XAtlasCustomerPurpose"];
+            };
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Customer-safe or purpose-bound workforce restriction projection */
+            readonly 200: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CustomerRestrictionSet"];
+                };
+            };
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+        };
+    };
+    readonly createCustomerRestrictionRequest: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Memory-only token bound to the current browser session and its latest rotation. */
+                readonly "X-Atlas-CSRF-Token": components["parameters"]["XAtlasCSRFToken"];
+                /** @description Unique within authenticated actor, tenant, operation, and API version. */
+                readonly "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative. */
+                readonly "X-Atlas-Purpose"?: components["parameters"]["XAtlasCustomerPurpose"];
+            };
+            readonly path: {
+                readonly customer_id: components["parameters"]["CustomerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CreateCustomerRestrictionRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Restriction added or strictly tightened directly */
+            readonly 201: {
+                headers: {
+                    readonly ETag: components["headers"]["ETag"];
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly Location: components["headers"]["Location"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CustomerRestrictionSet"];
+                };
+            };
+            /** @description Weakening or removal was bound to a typed maker-checker approval */
+            readonly 202: {
+                headers: {
+                    readonly "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    readonly Location: components["headers"]["Location"];
+                    readonly "X-Authorization-Decision-Id": components["headers"]["XAuthorizationDecisionId"];
+                    readonly "Cache-Control": components["headers"]["CacheControl"];
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Approval"];
+                };
+            };
+            readonly 400: components["responses"]["RequestMalformed"];
+            readonly 401: components["responses"]["AuthenticationRequired"];
+            readonly 403: components["responses"]["StepUpRequired"];
+            readonly 404: components["responses"]["NotFoundOrConcealed"];
+            readonly 409: components["responses"]["Conflict"];
+            readonly 422: components["responses"]["ValidationFailed"];
             readonly 503: components["responses"]["ServiceUnavailable"];
         };
     };

@@ -121,6 +121,12 @@ This catalogue defines the asynchronous facts emitted after durable state change
 
 ### Risk, compliance, operations, and audit
 
+This table is future planning inventory, not publication authority. An event is published only
+when it also has a ratified AsyncAPI channel/message and an owning producer/consumer decision.
+Under ADR 0017, `customer.restriction.changed.v1` is not a Phase 02 event and
+`data_rights.request.status_changed.v1` remains reserved to Phase 11; neither may be emitted from
+the catalogue entry alone.
+
 | Event | Partition key | Required data |
 |---|---|---|
 | `risk.case.opened.v1` | case ID | subject references, trigger classes, priority |

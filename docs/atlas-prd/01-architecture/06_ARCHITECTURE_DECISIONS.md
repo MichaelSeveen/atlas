@@ -20,6 +20,9 @@ Architecture decisions are not hidden in code or social posts. Each major choice
 | 0012 | Solo-maintainer sensitive-change governance | preserve honest synthetic-only progress with protected automated gates and explicit triggers for future independent review |
 | 0013 | Phase 00 closed-world completion | close the feature-free foundation against its implemented topology with explicit revalidation triggers |
 | 0014 | Phase 01 identity/access contract boundary | keep identity truth in PostgreSQL, authorization server-side, privileged audit synchronous, and Phase 01 event-free |
+| 0015 | Administrator session-revocation transport | close the exact workforce purpose, assurance, target-concealment, idempotency, and atomic Audit boundary |
+| 0016 | Invitation-acceptance bootstrap authentication | bind single-use invitation acceptance to a short-lived recipient-authenticated session with no tenant authority |
+| 0017 | Phase 02 Customer/KYC/privacy contract boundary | separate lifecycle/restrictions, use deterministic signed synthetic KYC, minimize evidence, preserve privacy history, and keep financial consumers/event runtime fail closed |
 
 See `06-governance/adrs/`.
 
@@ -28,16 +31,16 @@ See `06-governance/adrs/`.
 - transaction isolation and lock order for ledger posting;
 - production broker selection and delivery semantics;
 - production identity-provider deployment and realm operating model;
-- field-level encryption and search strategy;
-- audit tamper-evidence design;
-- object storage retention/immutability;
+- production field-level encryption/search and managed-key provider (ADR 0017 closes only the synthetic Phase 02 application-envelope pattern);
+- production independent audit witnessing (ADR 0017 closes bounded Phase 02 hash-chain and signed-checkpoint evidence only);
+- production object storage retention/immutability (ADR 0017 closes only provider-neutral Phase 02 content-addressing, checksum, access, and no-overwrite rules);
 - row-level security as defense in depth;
 - deployment platform and secret management;
 - exact generated API client tool/version before the first Phase 01 web product consumer (the OpenAPI/Bun strategy is fixed by ADR 0014);
 - reconciliation rule versioning;
 - database partitioning threshold;
 - analytics/read-replica boundary;
-- key rotation and webhook signature algorithm;
+- production webhook/provider key rotation and external algorithm profiles (ADR 0017 closes only the synthetic KYC Ed25519 callback profile);
 - feature-flag safety for financial state transitions.
 
 ## Decision quality test

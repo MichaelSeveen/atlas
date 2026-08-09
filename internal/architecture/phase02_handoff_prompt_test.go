@@ -123,6 +123,11 @@ func TestPhase02KickoffPromptIsCompleteAndFailClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	openAPI := string(openAPIBytes)
+	_, successorErr := os.Stat(filepath.Join(root, "docs", "atlas-prd", "06-governance", "adrs", "0017-phase-02-customer-kyc-privacy-contract-boundary.md"))
+	successorAccepted := successorErr == nil
+	if successorErr != nil && !os.IsNotExist(successorErr) {
+		t.Fatal(successorErr)
+	}
 	uniquePaths := []string{
 		"/v1/customers/{customer_id}",
 		"/v1/customers/{customer_id}/contact-points",
@@ -137,8 +142,12 @@ func TestPhase02KickoffPromptIsCompleteAndFailClosed(t *testing.T) {
 		"/v1/customers/{customer_id}/restriction-requests",
 	}
 	for _, path := range uniquePaths {
-		if strings.Contains(openAPI, "  "+path+":") {
-			t.Errorf("Phase 02 kickoff prompt is stale because OpenAPI already contains %s", path)
+		present := strings.Contains(openAPI, "  "+path+":")
+		if successorAccepted && !present {
+			t.Errorf("ADR 0017 successor contract omits canonical Phase 02 path %s", path)
+		}
+		if !successorAccepted && present {
+			t.Errorf("Phase 02 kickoff prompt is stale because OpenAPI already contains %s without ADR 0017", path)
 		}
 	}
 }

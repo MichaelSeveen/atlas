@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "evidence_id": "EVD-P02-S02-CATALOGUE-PRECOMMIT",
+  "created_at": "2026-08-09T00:00:00+01:00",
+  "phase": "PHASE-02_CUSTOMER_KYC_PRIVACY",
+  "slice": "P02-S02",
+  "source_revision": "UNCOMMITTED_WORKTREE(base=0fc2848516a03151bb0fc96da653be5655d74a6b)",
+  "source_tree": "dcf59dae626f722e786906f4f6445d40a161504e",
+  "sanitization": "Contains only public repository paths, source/tree hashes, stable requirement/threat/risk/decision/evidence IDs, public contract routes, closed synthetic scenario/state/reason vocabularies, structural results and SHA-256 digests. No credential, token, cookie, CSRF value, personal data, identity document, biometric, PAN, bank credential, contact value, review note, private endpoint, database row, provider payload, signature/key material or object URL is included.",
+  "artifacts": [
+    {
+      "evidence_id": "EVD-P02-S02-ADR",
+      "path": "docs/atlas-prd/06-governance/adrs/0017-phase-02-customer-kyc-privacy-contract-boundary.md",
+      "sha256": "62d2d2bffa0ca028837fa9ea852e237c613299d3d39db43e8714facba52bb8ae",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-005", "THR-009", "THR-012", "THR-022", "THR-026..028", "THR-037", "THR-041", "THR-043", "THR-045", "THR-050", "THR-055..057", "THR-060"],
+      "reproduce": "Review ADR 0017 against P02-D01..P02-D24 and run pwsh -NoProfile -File ./scripts/verify-p02-s02.ps1.",
+      "limitation": "Accepted architecture and security/privacy decisions only; no runtime behavior or independent review is proved.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-POLICY",
+      "path": "docs/atlas-prd/03-contracts/customer-kyc-privacy-policy.json",
+      "sha256": "52970135543cc7ac56bc5a79d5bd6a491e516a1d47e4ebd546db26f341cba290",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-009", "THR-022", "THR-026..028", "THR-037", "THR-043", "THR-045", "THR-050", "THR-060"],
+      "reproduce": "go test ./tests/contract -run ^TestPhase02PolicyClosesAllTwentyFourDecisions$ -count=1",
+      "limitation": "Machine-readable policy semantics only; runtime catalogues, keys, objects, jobs, permissions and database state remain absent.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-OPENAPI",
+      "path": "docs/atlas-prd/03-contracts/openapi.yaml",
+      "sha256": "0afb17b45867d243bec34d4b0dbb0bb3432d4d0361e44e902b3e48823f4ebb14",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-005", "THR-009", "THR-012", "THR-026", "THR-037", "THR-041", "THR-057", "THR-060"],
+      "reproduce": "go run ./cmd/contractctl lint docs/atlas-prd/03-contracts/openapi.yaml docs/atlas-prd/03-contracts/asyncapi.yaml; go test ./tests/contract -count=1",
+      "limitation": "Ratifies 23 operations across 20 Phase 02 path items; none is registered or served by the API.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-EVENT-BOUNDARY",
+      "path": "docs/atlas-prd/03-contracts/EVENT_CATALOG.md",
+      "sha256": "b488ac7f9da12e045a29dd95cf65fb4d3927bca3e1a71546d6e12c4e6e318ea5",
+      "result": "PASS",
+      "requirements": ["CUS-030..033", "PRV-023"],
+      "threats": ["THR-012", "THR-015", "THR-022", "THR-060"],
+      "reproduce": "go test ./tests/contract -run ^TestPhase02DoesNotActivateStepUpOrPublishEvents$ -count=1",
+      "limitation": "Clarifies that future catalogue entries are not publication authority; AsyncAPI and runtime remain unchanged.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-GENERATED-CLIENT",
+      "path": "apps/web/src/generated/openapi.ts",
+      "sha256": "e85cb3ca39b8a51b666d26f6675f941cd543b56702b3b58b71ff127e9c72e6f0",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-005", "THR-026", "THR-041", "THR-057", "THR-060"],
+      "reproduce": "cd apps/web; bun run check:api",
+      "limitation": "Generated immutable TypeScript shapes only; no customer onboarding or workforce product UI exists.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-CONTRACT-TESTS",
+      "path": "tests/contract/phase02_contract_test.go",
+      "sha256": "870eb9c9021fbc55227d780eb8340964fb45e32a3324ddbf838421b1c5b8e182",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-005", "THR-009", "THR-012", "THR-026..028", "THR-037", "THR-041", "THR-043", "THR-045", "THR-050", "THR-057", "THR-060"],
+      "reproduce": "go test ./tests/contract -count=1",
+      "limitation": "Structural contract and policy proof only; it does not execute handlers, PostgreSQL, provider callbacks, jobs, objects or browser journeys.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-HANDOFF-GUARD",
+      "path": "internal/architecture/phase02_handoff_prompt_test.go",
+      "sha256": "2ac48411c6b18851cbc4de8b44c2ff7a3e9d4144aa6c577e082a9081072825fd",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-018", "THR-045", "THR-060"],
+      "reproduce": "go test ./internal/architecture -run ^TestPhase02KickoffPromptIsCompleteAndFailClosed$ -count=1",
+      "limitation": "Preserves the historical kickoff boundary while recognizing ADR 0017 successor contracts; no runtime proof.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-CONTRACT-CANARIES",
+      "path": "scripts/test-p02-s02-contract-canary.ps1",
+      "sha256": "3a05ca8350bf0c42109a3aff508bd8346f84f7e8e0d81beabb2897bcd8f162f1",
+      "result": "PASS",
+      "requirements": ["CUS-001", "KYC-005", "PRV-023", "KYC-004"],
+      "threats": ["THR-005", "THR-009", "THR-026", "THR-045", "THR-057", "THR-060"],
+      "reproduce": "pwsh -NoProfile -File ./scripts/test-p02-s02-contract-canary.ps1",
+      "limitation": "Five seeded structural mutations only; later runtime slices require real database/provider/concurrency/adversarial mutation proof.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-VERIFIER",
+      "path": "scripts/verify-p02-s02.ps1",
+      "sha256": "bef32a9fe87ee5857930cdeb30d78f455c31d1f8a33d72f04e525f63b638a87e",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-018", "THR-022", "THR-041", "THR-045", "THR-060"],
+      "reproduce": "pwsh -NoProfile -File ./scripts/verify-p02-s02.ps1",
+      "limitation": "Contract/manifest/generated-client/evidence/runtime-absence verification only; no live Phase 02 capability is claimed.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-REPORT",
+      "path": "evidence/phase-02/architecture/S02-customer-kyc-privacy-contract-decisions.md",
+      "sha256": "6ea8820031ae92e178cd98d72bd72f091d7e0f7810b7190eecc7fef3cf0c19bb",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-005", "THR-009", "THR-012", "THR-022", "THR-026..028", "THR-037", "THR-041", "THR-043", "THR-045", "THR-050", "THR-055..057", "THR-060"],
+      "reproduce": "pwsh -NoProfile -File ./scripts/verify-p02-s02.ps1",
+      "limitation": "Sanitized same-host solo-maintainer pre-commit report; independent review and runtime proof are unavailable and not claimed.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-EVIDENCE-POLICY",
+      "path": "docs/engineering/phase-02-s02-evidence-policy.json",
+      "sha256": "926360e8f85dc6e29dde4fbb3fad6c24915958d17aca5d8edf807a21c6190bad",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-018", "THR-045", "THR-060"],
+      "reproduce": "pwsh -NoProfile -File ./scripts/verify-p02-s02.ps1",
+      "limitation": "Evidence continuity/canary policy only; it is not independent custody or product behavior proof.",
+      "revalidate_by": "2026-11-09"
+    },
+    {
+      "evidence_id": "EVD-P02-S02-CANONICAL-MANIFEST",
+      "path": "docs/atlas-prd/MANIFEST.sha256",
+      "sha256": "8be9a2c0fc8c4dc6cebad310bc90b56e86ab0729d89c87bf58a7d3346d4f84e2",
+      "result": "PASS",
+      "requirements": ["CUS-001..005", "CUS-030..033", "KYC-001..008", "PRV-010..014", "PRV-020..023"],
+      "threats": ["THR-018", "THR-060"],
+      "reproduce": "go test ./internal/architecture -run ^TestCanonicalPRDManifest$ -count=1",
+      "limitation": "Canonical artifact integrity coverage only; focused tests and review establish semantics.",
+      "revalidate_by": "2026-11-09"
+    }
+  ]
+}

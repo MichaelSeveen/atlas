@@ -23,6 +23,9 @@ tags:
   - name: Organizations
   - name: API credentials
   - name: Approvals
+  - name: Customers
+  - name: KYC
+  - name: Privacy
   - name: Wallets
   - name: Beneficiaries
   - name: Transfers
@@ -866,6 +869,732 @@ paths:
         '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
         '409': {$ref: '#/components/responses/Conflict'}
         '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/customers:
+    post:
+      operationId: createCustomer
+      tags: [Customers]
+      summary: Idempotently bootstrap the Customer linked to the current customer principal
+      description: Contract-only in P02-S02. Exactly one Customer may exist for the authenticated customer principal and immutable tenant; workforce and machine principals are denied.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateCustomerRequest'}
+      responses:
+        '201':
+          description: Customer created, or the persisted identical response returned on replay
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            Location: {$ref: '#/components/headers/Location'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Customer'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/customers/{customer_id}:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    get:
+      operationId: getCustomer
+      tags: [Customers]
+      summary: Read the authorized self or purpose-bound masked Customer projection
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCustomerPurpose'
+      responses:
+        '200':
+          description: Authorized Customer projection
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Customer'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+    patch:
+      operationId: updateCustomerProfile
+      tags: [Customers]
+      summary: Correct the explicit writable Customer profile fields
+      description: Unknown or duplicate fields, empty patches, and attempts to set lifecycle, KYC, restriction, identity, tenancy, or version fields are rejected. Corrections append history and never rewrite historical facts.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateCustomerProfileRequest'}
+      responses:
+        '200':
+          description: Customer profile corrected
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Customer'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/customers/{customer_id}/contact-points:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    get:
+      operationId: listCustomerContactPoints
+      tags: [Customers]
+      summary: List authorized self or purpose-bound masked contact points
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCustomerPurpose'
+      responses:
+        '200':
+          description: Contact-point projection with values masked according to field policy
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/ContactPoint'}}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+
+  /v1/customers/{customer_id}/contact-change-requests:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    post:
+      operationId: createContactChangeRequest
+      tags: [Customers]
+      summary: Start a verified contact change under fresh action-bound step-up
+      description: Requires a fresh `customer.contact.change` step-up when the owning P02-S04 runtime adds that action. P02-S02 does not activate the existing Phase 01 step-up handler.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateContactChangeRequest'}
+      responses:
+        '201':
+          description: Pending contact verification created without disclosing a verification code
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            Location: {$ref: '#/components/headers/Location'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContactChangeRequest'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/StepUpRequired'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/customers/{customer_id}/contact-change-requests/{request_id}/verifications:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+      - $ref: '#/components/parameters/ContactChangeRequestId'
+    post:
+      operationId: verifyContactChangeRequest
+      tags: [Customers]
+      summary: Prove possession of the synthetic destination contact
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VerifyContactChangeRequest'}
+      responses:
+        '200':
+          description: Contact verified and fixed 24-hour cooling-off interval started
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContactChangeRequest'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/customers/{customer_id}/contact-change-requests/{request_id}/activations:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+      - $ref: '#/components/parameters/ContactChangeRequestId'
+    post:
+      operationId: activateContactChangeRequest
+      tags: [Customers]
+      summary: Activate a verified contact after cooling off and revoke all customer sessions
+      description: Requires a new fresh `customer.contact.change` step-up. Activation rechecks contact, restriction, session, and authorization versions in the transaction; success revokes the caller and returns no new cookie.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Contact activated and all customer sessions revoked atomically
+          headers:
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/StepUpRequired'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/customers/{customer_id}/contact-change-requests/{request_id}/cancellations:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+      - $ref: '#/components/parameters/ContactChangeRequestId'
+    post:
+      operationId: cancelContactChangeRequest
+      tags: [Customers]
+      summary: Cancel a nonterminal contact change request
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CancelContactChangeRequest'}
+      responses:
+        '200':
+          description: Contact change request cancelled
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContactChangeRequest'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/kyc/cases:
+    get:
+      operationId: listKYCCases
+      tags: [KYC]
+      summary: List authorized Customer cases or the purpose-bound workforce review queue
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/XAtlasCustomerPurpose'
+        - name: state
+          in: query
+          schema: {$ref: '#/components/schemas/KYCCaseState'}
+        - name: customer_id
+          in: query
+          schema: {$ref: '#/components/schemas/OpaqueId'}
+      responses:
+        '200':
+          description: Authorized KYC case page; filtering precedes totals and cursor construction
+          headers:
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, page]
+                properties:
+                  data: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/KYCCase'}}
+                  page: {$ref: '#/components/schemas/PageInfo'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: createKYCCase
+      tags: [KYC]
+      summary: Create the current Customer's single nonterminal KYC case
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/XAtlasSyntheticScenario'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateKYCCaseRequest'}
+      responses:
+        '201':
+          description: Collecting KYC case created
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            Location: {$ref: '#/components/headers/Location'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KYCCase'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/kyc/cases/{case_id}:
+    parameters:
+      - $ref: '#/components/parameters/CaseId'
+    get:
+      operationId: getKYCCase
+      tags: [KYC]
+      summary: Read a Customer-safe or purpose-bound masked KYC case projection
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCustomerPurpose'
+      responses:
+        '200':
+          description: Authorized KYC case projection; raw provider payloads and evidence objects are never returned
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KYCCase'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+
+  /v1/kyc/cases/{case_id}/submissions:
+    parameters:
+      - $ref: '#/components/parameters/CaseId'
+    post:
+      operationId: submitKYCCase
+      tags: [KYC]
+      summary: Durably accept allowed synthetic fields before provider dispatch
+      description: The transaction records the submission attempt and field hash before any external adapter call. A callback may arrive before this HTTP response without regressing state.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XAtlasSyntheticScenario'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubmitKYCCaseRequest'}
+      responses:
+        '202':
+          description: Submission durably accepted for deterministic provider processing
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            Location: {$ref: '#/components/headers/Location'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KYCCase'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/kyc/cases/{case_id}/decisions:
+    parameters:
+      - $ref: '#/components/parameters/CaseId'
+    post:
+      operationId: decideKYCCase
+      tags: [KYC]
+      summary: Append a purpose-bound workforce KYC decision
+      description: Risk only. Requires `kyc_review`, fresh phishing-resistant step-up bound to `customer.kyc.decision`, current role and case version. It never overwrites the provider result.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/XAtlasCustomerPurpose'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateKYCDecisionRequest'}
+      responses:
+        '200':
+          description: Manual decision appended and case projection returned
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KYCCase'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/StepUpRequired'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/provider-callbacks/kyc:
+    post:
+      operationId: receiveKYCProviderCallback
+      tags: [KYC]
+      summary: Authenticate and durably ingest a deterministic synthetic KYC callback
+      description: Signature verification uses the exact raw request bytes before semantic mutation. Identical provider/event/body replay returns the durable 202 result; a reused event ID with a different raw-body digest returns 409 and is quarantined.
+      security:
+        - kycProviderSignature: []
+      parameters:
+        - name: X-Atlas-Provider-Key-Id
+          in: header
+          required: true
+          schema: {type: string, minLength: 3, maxLength: 64, pattern: '^[A-Za-z0-9._:-]+$'}
+        - name: X-Atlas-Provider-Timestamp
+          in: header
+          required: true
+          schema: {type: string, format: date-time, maxLength: 35}
+        - name: X-Atlas-Provider-Event-Id
+          in: header
+          required: true
+          schema: {type: string, minLength: 10, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KYCProviderCallback'}
+      responses:
+        '202':
+          description: Callback authenticated and recorded, including an identical replay or a quarantined binding mismatch
+          headers:
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KYCProviderCallbackAccepted'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/RequestTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/privacy/notices/current:
+    get:
+      operationId: getCurrentPrivacyNotice
+      tags: [Privacy]
+      summary: Read the currently applicable immutable privacy notice or terms version
+      security: []
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/PrivacyNoticeType'}
+        - name: population
+          in: query
+          required: true
+          schema: {type: string, enum: [customer]}
+        - name: locale
+          in: query
+          required: true
+          schema: {type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z0-9-]+$'}
+        - name: channel
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/PrivacyNoticeChannel'}
+      responses:
+        '200':
+          description: Current applicable immutable version
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyNotice'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+
+  /v1/privacy/notices/{notice_id}:
+    parameters:
+      - $ref: '#/components/parameters/NoticeId'
+    get:
+      operationId: getPrivacyNotice
+      tags: [Privacy]
+      summary: Read one immutable historical notice or terms version
+      security: []
+      responses:
+        '200':
+          description: Immutable historical version
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyNotice'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+
+  /v1/privacy/acknowledgements:
+    post:
+      operationId: createPrivacyAcknowledgement
+      tags: [Privacy]
+      summary: Record presentation or acceptance of the current applicable version
+      description: Mandatory processing is never conditioned on optional consent. A stale applicable version is rejected with 409 and must be presented again.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreatePrivacyAcknowledgementRequest'}
+      responses:
+        '201':
+          description: Immutable presentation or acceptance evidence created
+          headers:
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            Location: {$ref: '#/components/headers/Location'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyAcknowledgement'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/privacy/preferences:
+    get:
+      operationId: getPrivacyPreferences
+      tags: [Privacy]
+      summary: Read current optional communications preferences for customer self
+      responses:
+        '200':
+          description: Current optional preference projection; all absent choices default false
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyPreferences'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    patch:
+      operationId: updatePrivacyPreferences
+      tags: [Privacy]
+      summary: Change or withdraw granular optional communications preferences
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdatePrivacyPreferencesRequest'}
+      responses:
+        '200':
+          description: Preference projection updated and immutable history appended
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyPreferences'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/privacy/retention-runs:
+    post:
+      operationId: createRetentionDryRun
+      tags: [Privacy]
+      summary: Create a deterministic retention dry-run job
+      description: Workforce privacy operation. Only `dry_run` exists; deletion, export, and account closure are absent and rejected in Phase 02.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/XAtlasCustomerPurpose'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateRetentionRunRequest'}
+      responses:
+        '202':
+          description: Durable PostgreSQL dry-run job created for future worker polling
+          headers:
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            Location: {$ref: '#/components/headers/Location'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RetentionRun'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+
+  /v1/privacy/retention-runs/{run_id}:
+    parameters:
+      - $ref: '#/components/parameters/RetentionRunId'
+    get:
+      operationId: getRetentionDryRun
+      tags: [Privacy]
+      summary: Read deterministic retention dry-run status and manifest identity
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCustomerPurpose'
+      responses:
+        '200':
+          description: Authorized dry-run status
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RetentionRun'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+
+  /v1/customers/{customer_id}/restrictions:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    get:
+      operationId: listCustomerRestrictions
+      tags: [Customers]
+      summary: List independent restrictions and the deterministic effective projection
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCustomerPurpose'
+      responses:
+        '200':
+          description: Customer-safe or purpose-bound workforce restriction projection
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerRestrictionSet'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+
+  /v1/customers/{customer_id}/restriction-requests:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    post:
+      operationId: createCustomerRestrictionRequest
+      tags: [Customers]
+      summary: Add, correct, remove, or weaken a restriction under typed policy
+      description: Add or strictly tighten may execute directly for an authorized Risk analyst. Remove or weaken always creates the typed `customer.restriction.change.v1` maker-checker approval. Both paths recheck the exact customer policy version and write Audit atomically.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasCSRFToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/XAtlasCustomerPurpose'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateCustomerRestrictionRequest'}
+      responses:
+        '201':
+          description: Restriction added or strictly tightened directly
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            Location: {$ref: '#/components/headers/Location'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerRestrictionSet'}
+        '202':
+          description: Weakening or removal was bound to a typed maker-checker approval
+          headers:
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+            Location: {$ref: '#/components/headers/Location'}
+            X-Authorization-Decision-Id: {$ref: '#/components/headers/XAuthorizationDecisionId'}
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Approval'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/StepUpRequired'}
+        '404': {$ref: '#/components/responses/NotFoundOrConcealed'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
 
   /v1/wallets:
@@ -1879,6 +2608,15 @@ components:
             refunds:write: Create refunds
             webhooks:read: Read webhook endpoints and deliveries
             webhooks:write: Manage endpoints and replay deliveries
+    kycProviderSignature:
+      type: apiKey
+      in: header
+      name: X-Atlas-Provider-Signature
+      description: |
+        Base64url-without-padding Ed25519 signature over
+        `UTF8("atlas-kyc-v1\\n" + timestamp + "\\n" + event_id + "\\n") || exact_raw_body`.
+        Timestamp, event ID, and key ID are supplied in the companion required headers. This
+        synthetic callback scheme is not a browser or merchant credential.
 
   parameters:
     RequestId:
@@ -1936,6 +2674,18 @@ components:
         grants permission by itself and sensitive fields remain masked unless the role permission
         and the field rule's exact purpose both allow disclosure.
       schema: {$ref: '#/components/schemas/Purpose'}
+    XAtlasCustomerPurpose:
+      name: X-Atlas-Purpose
+      in: header
+      required: false
+      description: Closed Phase 02 purpose. Omission selects self_service; purpose never grants permission by itself and field masking remains server-authoritative.
+      schema: {$ref: '#/components/schemas/CustomerPurpose'}
+    XAtlasSyntheticScenario:
+      name: X-Atlas-Synthetic-Scenario
+      in: header
+      required: false
+      description: Protected deterministic scenario selector accepted only in an explicitly synthetic test environment; every other environment rejects it.
+      schema: {$ref: '#/components/schemas/KYCSyntheticScenario'}
     AuthPopulation:
       name: population
       in: query
@@ -2022,6 +2772,26 @@ components:
       schema: {$ref: '#/components/schemas/OpaqueId'}
     ApprovalId:
       name: approval_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/OpaqueId'}
+    CustomerId:
+      name: customer_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/OpaqueId'}
+    ContactChangeRequestId:
+      name: request_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/OpaqueId'}
+    NoticeId:
+      name: notice_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/OpaqueId'}
+    RetentionRunId:
+      name: run_id
       in: path
       required: true
       schema: {$ref: '#/components/schemas/OpaqueId'}
@@ -2247,6 +3017,404 @@ components:
       minLength: 10
       maxLength: 64
       pattern: '^[a-z]{2,8}_[0-9A-HJKMNP-TV-Z]{20,32}$'
+    SHA256Hex:
+      type: string
+      minLength: 64
+      maxLength: 64
+      pattern: '^[0-9a-f]{64}$'
+    CreateCustomerRequest:
+      type: object
+      additionalProperties: false
+      required: [profile]
+      properties:
+        profile: {$ref: '#/components/schemas/CustomerProfileInput'}
+    CustomerProfileInput:
+      type: object
+      additionalProperties: false
+      required: [display_name, date_of_birth, residential_address]
+      properties:
+        display_name: {type: string, minLength: 1, maxLength: 200}
+        date_of_birth: {type: string, format: date}
+        residential_address: {$ref: '#/components/schemas/CustomerAddress'}
+    UpdateCustomerProfileRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        display_name: {type: string, minLength: 1, maxLength: 200}
+        date_of_birth: {type: string, format: date}
+        residential_address: {$ref: '#/components/schemas/CustomerAddress'}
+    CustomerAddress:
+      type: object
+      additionalProperties: false
+      required: [line1, city, country_code]
+      properties:
+        line1: {type: string, minLength: 1, maxLength: 200}
+        line2: {type: [string, 'null'], maxLength: 200}
+        city: {type: string, minLength: 1, maxLength: 120}
+        region: {type: [string, 'null'], maxLength: 120}
+        postal_code: {type: [string, 'null'], maxLength: 32}
+        country_code: {type: string, pattern: '^[A-Z]{2}$'}
+    CustomerLifecycleState:
+      type: string
+      enum: [pending_profile, pending_verification, active, verification_failed, closing, closed]
+    Customer:
+      type: object
+      additionalProperties: false
+      required: [id, lifecycle_state, effective_restricted, profile, kyc_tier, policy_version, version, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        lifecycle_state: {$ref: '#/components/schemas/CustomerLifecycleState'}
+        effective_restricted: {type: boolean, description: Derived from all active restrictions; never stored as lifecycle state.}
+        profile: {$ref: '#/components/schemas/CustomerProfileInput'}
+        kyc_tier: {$ref: '#/components/schemas/KYCTier'}
+        policy_version: {type: integer, minimum: 1}
+        version: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ContactPointType:
+      type: string
+      enum: [email, phone]
+    ContactPoint:
+      type: object
+      additionalProperties: false
+      required: [id, type, masked_value, verified, version, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        type: {$ref: '#/components/schemas/ContactPointType'}
+        masked_value: {type: string, minLength: 3, maxLength: 254}
+        verified: {type: boolean}
+        verified_at: {type: [string, 'null'], format: date-time}
+        superseded_at: {type: [string, 'null'], format: date-time}
+        version: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+    CreateContactChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [type, new_value]
+      properties:
+        type: {$ref: '#/components/schemas/ContactPointType'}
+        new_value:
+          type: string
+          minLength: 3
+          maxLength: 254
+          writeOnly: true
+          description: Synthetic email or phone destination. It is encrypted and never echoed.
+    ContactChangeState:
+      type: string
+      enum: [pending_verification, verified_cooling_off, activated, cancelled, expired]
+    ContactChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [id, customer_id, type, masked_new_value, state, verification_expires_at, version, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        customer_id: {$ref: '#/components/schemas/OpaqueId'}
+        type: {$ref: '#/components/schemas/ContactPointType'}
+        masked_new_value: {type: string, minLength: 3, maxLength: 254}
+        state: {$ref: '#/components/schemas/ContactChangeState'}
+        verification_expires_at: {type: string, format: date-time}
+        activation_not_before: {type: [string, 'null'], format: date-time}
+        activated_at: {type: [string, 'null'], format: date-time}
+        cancelled_at: {type: [string, 'null'], format: date-time}
+        version: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+    VerifyContactChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [verification_code]
+      properties:
+        verification_code:
+          type: string
+          minLength: 6
+          maxLength: 12
+          pattern: '^[A-Za-z0-9]+$'
+          writeOnly: true
+          description: Synthetic out-of-band value; stored only as a SHA-256 verifier and never replayed.
+    CancelContactChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, enum: [customer_cancelled, suspected_takeover, destination_unavailable]}
+    KYCCaseState:
+      type: string
+      enum: [collecting, submitted, provider_pending, review_required, approved, rejected, expired]
+    KYCSyntheticScenario:
+      type: string
+      enum:
+        - kyc_approve_v1
+        - kyc_review_v1
+        - kyc_reject_v1
+        - kyc_duplicate_v1
+        - kyc_timeout_then_approve_v1
+        - kyc_callback_before_response_v1
+        - kyc_late_contradiction_v1
+    KYCAssuranceLevel:
+      type: string
+      enum: [unverified, synthetic_basic, synthetic_enhanced]
+    KYCTier:
+      type: string
+      enum: [tier_0, tier_1, tier_2]
+    CreateKYCCaseRequest:
+      type: object
+      additionalProperties: false
+      required: [customer_id]
+      properties:
+        customer_id: {$ref: '#/components/schemas/OpaqueId'}
+    SubmitKYCCaseRequest:
+      type: object
+      additionalProperties: false
+      required: [display_name, date_of_birth, residential_address, contact_point_ids]
+      properties:
+        display_name: {type: string, minLength: 1, maxLength: 200}
+        date_of_birth: {type: string, format: date}
+        residential_address: {$ref: '#/components/schemas/CustomerAddress'}
+        contact_point_ids:
+          type: array
+          minItems: 1
+          maxItems: 2
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/OpaqueId'}
+    KYCEvidenceMetadata:
+      type: object
+      additionalProperties: false
+      required: [id, kind, sha256, size_bytes, content_type, retention_class, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        kind: {type: string, enum: [submitted_field_manifest, synthetic_review_signal, synthetic_duplicate_signal]}
+        sha256: {$ref: '#/components/schemas/SHA256Hex'}
+        size_bytes: {type: integer, minimum: 0, maximum: 65536}
+        content_type: {type: string, enum: [application/json, 'text/plain; charset=utf-8']}
+        retention_class: {type: string, enum: [kyc_case_metadata, kyc_synthetic_evidence]}
+        created_at: {type: string, format: date-time}
+    KYCDecision:
+      type: object
+      additionalProperties: false
+      required: [id, source, decision, reason_code, assurance_level, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        source: {type: string, enum: [synthetic_provider, risk_analyst, system_expiry]}
+        decision: {type: string, enum: [approved, rejected, review_required, expired]}
+        reason_code:
+          type: string
+          enum: [synthetic_match, synthetic_mismatch, synthetic_duplicate, synthetic_review, synthetic_expired, evidence_consistent, evidence_insufficient, duplicate_resolved, duplicate_unresolved, policy_exception_denied]
+        assurance_level: {$ref: '#/components/schemas/KYCAssuranceLevel'}
+        factors:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items: {type: string, enum: [profile_consistency, contact_verification, duplicate_signal, provider_assurance, evidence_integrity]}
+        note: {type: [string, 'null'], maxLength: 2000, description: Purpose-bound escaped plain-text projection; absent from customer self views.}
+        created_at: {type: string, format: date-time}
+    KYCCase:
+      type: object
+      additionalProperties: false
+      required: [id, customer_id, state, tier, assurance_level, submission_count, evidence, decisions, version, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/CaseId'}
+        customer_id: {$ref: '#/components/schemas/OpaqueId'}
+        state: {$ref: '#/components/schemas/KYCCaseState'}
+        tier: {$ref: '#/components/schemas/KYCTier'}
+        assurance_level: {$ref: '#/components/schemas/KYCAssuranceLevel'}
+        submission_count: {type: integer, minimum: 0}
+        provider_reference_hint: {type: [string, 'null'], minLength: 3, maxLength: 80}
+        evidence: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/KYCEvidenceMetadata'}}
+        decisions: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/KYCDecision'}}
+        expires_at: {type: [string, 'null'], format: date-time}
+        version: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CreateKYCDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reason_code, factors]
+      properties:
+        decision: {type: string, enum: [approved, rejected]}
+        reason_code: {type: string, enum: [evidence_consistent, evidence_insufficient, duplicate_resolved, duplicate_unresolved, policy_exception_denied]}
+        factors:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items: {type: string, enum: [profile_consistency, contact_verification, duplicate_signal, provider_assurance, evidence_integrity]}
+        note: {type: [string, 'null'], maxLength: 2000, description: Plain text only; subject to server detection/redaction and never emitted to telemetry.}
+    KYCProviderCallback:
+      type: object
+      additionalProperties: false
+      required: [provider_alias, provider_reference, customer_id, case_id, submission_id, request_fingerprint, outcome, reason_code, assurance_level, occurred_at]
+      properties:
+        provider_alias: {type: string, const: synthetic_kyc}
+        provider_reference: {type: string, minLength: 10, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$'}
+        customer_id: {$ref: '#/components/schemas/OpaqueId'}
+        case_id: {$ref: '#/components/schemas/CaseId'}
+        submission_id: {$ref: '#/components/schemas/OpaqueId'}
+        request_fingerprint: {$ref: '#/components/schemas/SHA256Hex'}
+        outcome: {type: string, enum: [approved, rejected, review_required, duplicate, expired]}
+        reason_code: {type: string, enum: [synthetic_match, synthetic_mismatch, synthetic_duplicate, synthetic_review, synthetic_expired]}
+        assurance_level: {$ref: '#/components/schemas/KYCAssuranceLevel'}
+        occurred_at: {type: string, format: date-time}
+    KYCProviderCallbackAccepted:
+      type: object
+      additionalProperties: false
+      required: [event_id, disposition, recorded_at]
+      properties:
+        event_id: {type: string, minLength: 10, maxLength: 128}
+        disposition: {type: string, enum: [applied, recorded_no_transition, quarantined_binding_mismatch, replayed]}
+        recorded_at: {type: string, format: date-time}
+    PrivacyNoticeType:
+      type: string
+      enum: [privacy_notice, terms]
+    PrivacyNoticeChannel:
+      type: string
+      enum: [web, mobile_web]
+    PrivacyNotice:
+      type: object
+      additionalProperties: false
+      required: [id, type, version, locale, channel, population, content_markdown, sha256, effective_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        type: {$ref: '#/components/schemas/PrivacyNoticeType'}
+        version: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9._-]+$'}
+        locale: {type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z0-9-]+$'}
+        channel: {$ref: '#/components/schemas/PrivacyNoticeChannel'}
+        population: {type: string, const: customer}
+        content_markdown: {type: string, minLength: 1, maxLength: 200000}
+        sha256: {$ref: '#/components/schemas/SHA256Hex'}
+        effective_at: {type: string, format: date-time}
+        superseded_at: {type: [string, 'null'], format: date-time}
+    CreatePrivacyAcknowledgementRequest:
+      type: object
+      additionalProperties: false
+      required: [notice_id, evidence_kind, locale, channel, presented_at]
+      properties:
+        notice_id: {$ref: '#/components/schemas/OpaqueId'}
+        evidence_kind: {type: string, enum: [presented, accepted]}
+        locale: {type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z0-9-]+$'}
+        channel: {$ref: '#/components/schemas/PrivacyNoticeChannel'}
+        presented_at: {type: string, format: date-time}
+    PrivacyAcknowledgement:
+      type: object
+      additionalProperties: false
+      required: [id, notice_id, evidence_kind, locale, channel, presented_at, recorded_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        notice_id: {$ref: '#/components/schemas/OpaqueId'}
+        evidence_kind: {type: string, enum: [presented, accepted]}
+        locale: {type: string, minLength: 2, maxLength: 35}
+        channel: {$ref: '#/components/schemas/PrivacyNoticeChannel'}
+        presented_at: {type: string, format: date-time}
+        recorded_at: {type: string, format: date-time}
+    PrivacyPreferencePurpose:
+      type: string
+      enum: [product_updates, research, partner_marketing]
+    PrivacyPreferenceChannel:
+      type: string
+      enum: [email, sms, push]
+    PrivacyPreference:
+      type: object
+      additionalProperties: false
+      required: [purpose, channel, enabled]
+      properties:
+        purpose: {$ref: '#/components/schemas/PrivacyPreferencePurpose'}
+        channel: {$ref: '#/components/schemas/PrivacyPreferenceChannel'}
+        enabled: {type: boolean}
+    PrivacyPreferences:
+      type: object
+      additionalProperties: false
+      required: [items, version, updated_at]
+      properties:
+        items: {type: array, maxItems: 9, items: {$ref: '#/components/schemas/PrivacyPreference'}}
+        version: {type: integer, minimum: 1}
+        updated_at: {type: string, format: date-time}
+    UpdatePrivacyPreferencesRequest:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 9
+          items: {$ref: '#/components/schemas/PrivacyPreference'}
+    CreateRetentionRunRequest:
+      type: object
+      additionalProperties: false
+      required: [mode, policy_version, snapshot_at]
+      properties:
+        mode: {type: string, const: dry_run}
+        policy_version: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9._-]+$'}
+        snapshot_at: {type: string, format: date-time}
+    RetentionRun:
+      type: object
+      additionalProperties: false
+      required: [id, mode, status, policy_version, snapshot_at, source_revision, candidate_count, version, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        mode: {type: string, const: dry_run}
+        status: {type: string, enum: [pending, running, completed, failed]}
+        policy_version: {type: string, minLength: 1, maxLength: 64}
+        snapshot_at: {type: string, format: date-time}
+        source_revision: {type: string, minLength: 40, maxLength: 64, pattern: '^[0-9a-f]+$'}
+        candidate_count: {type: integer, minimum: 0}
+        manifest_sha256: {oneOf: [{$ref: '#/components/schemas/SHA256Hex'}, {type: 'null'}]}
+        failure_code: {type: [string, 'null'], maxLength: 80}
+        version: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+        completed_at: {type: [string, 'null'], format: date-time}
+    CustomerRestrictionType:
+      type: string
+      enum: [kyc_refresh_required, contact_change_cooling_off, suspected_account_takeover, duplicate_identity_review, manual_risk_hold]
+    CustomerRestrictionScope:
+      type: string
+      enum: [all_high_risk_actions, future_money_movement, profile_and_contact, future_merchant_access]
+    CustomerRestrictionStatus:
+      type: string
+      enum: [scheduled, active, expired, corrected, removed, superseded]
+    CustomerRestriction:
+      type: object
+      additionalProperties: false
+      required: [id, type, scope, status, reason_code, effective_at, version, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        type: {$ref: '#/components/schemas/CustomerRestrictionType'}
+        scope: {$ref: '#/components/schemas/CustomerRestrictionScope'}
+        status: {$ref: '#/components/schemas/CustomerRestrictionStatus'}
+        source: {type: string, enum: [customer_policy, kyc_provider, risk_analyst, security_response, system_expiry]}
+        reason_code: {type: string, enum: [kyc_expired, kyc_downgraded, contact_changed, account_takeover_signal, duplicate_identity_signal, manual_risk_review, record_correction]}
+        effective_at: {type: string, format: date-time}
+        expires_at: {type: [string, 'null'], format: date-time}
+        version: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+    CustomerRestrictionSet:
+      type: object
+      additionalProperties: false
+      required: [data, effective_scopes, customer_policy_version]
+      properties:
+        data: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/CustomerRestriction'}}
+        effective_scopes:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/CustomerRestrictionScope'}
+        customer_policy_version: {type: integer, minimum: 1}
+    CreateCustomerRestrictionRequest:
+      type: object
+      additionalProperties: false
+      required: [action, expected_customer_policy_version, type, scope, reason_code, effective_at]
+      properties:
+        action: {type: string, enum: [add, correct, remove]}
+        target_restriction_id: {oneOf: [{$ref: '#/components/schemas/OpaqueId'}, {type: 'null'}]}
+        target_restriction_version: {type: [integer, 'null'], minimum: 1}
+        expected_customer_policy_version: {type: integer, minimum: 1}
+        type: {$ref: '#/components/schemas/CustomerRestrictionType'}
+        scope: {$ref: '#/components/schemas/CustomerRestrictionScope'}
+        reason_code: {type: string, enum: [kyc_expired, kyc_downgraded, contact_changed, account_takeover_signal, duplicate_identity_signal, manual_risk_review, record_correction]}
+        effective_at: {type: string, format: date-time}
+        expires_at: {type: [string, 'null'], format: date-time}
+    CustomerPurpose:
+      type: string
+      enum: [self_service, customer_support, kyc_review, restriction_review, privacy_operations, retention_review]
     Liveness:
       type: object
       additionalProperties: false

@@ -203,31 +203,6 @@ Alerts:
 
 A reviewer can create a scoped credential, sign a request, create/confirm/capture a payment, race captures, issue concurrent partial refunds, register a webhook endpoint, see signed delivery, rotate keys, trigger SSRF protections, replay a delivery, and retrieve the same event through the API.
 
-## X content pillars
-
-### Pillar A — “A payment intent is not a provider charge”
-
-- Show intent and multiple attempts.
-- Explain stable merchant object versus provider volatility.
-- Demonstrate retrieval after webhook loss.
-
-### Pillar B — “Webhook delivery is an SSRF feature unless you design it not to be”
-
-- Threat diagram.
-- DNS rebinding/private IP tests.
-- Redirect and timeout policy.
-- Safe delivery trace.
-
-### Pillar C — “Partial refunds are a race condition”
-
-- Run concurrent refund test.
-- Show locked refundable amount and one set of journals.
-
-### Pillar D — “Signed webhooks still duplicate”
-
-- Explain authentication versus delivery semantics.
-- Demonstrate receiver idempotency and Atlas event retrieval.
-
 ## Do not waste time on
 
 - a full e-commerce storefront;

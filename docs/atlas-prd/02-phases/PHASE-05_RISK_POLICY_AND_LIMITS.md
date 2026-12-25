@@ -173,32 +173,6 @@ Alerts:
 
 A reviewer can create a draft policy, run it against seeded transaction history, compare outcomes, activate through approval, race concurrent limit-consuming transfers, inspect a stored decision months-later style after policy changes, and override a review case without editing original evidence.
 
-## X content pillars
-
-### Pillar A — “I did not build an AI fraud score”
-
-- Explain deterministic rules and why they are appropriate for this project.
-- Show policy version, input snapshot, factors, and human review.
-- Discuss where ML could later fit without decision opacity.
-
-### Pillar B — “A daily limit is a concurrency problem”
-
-- Demonstrate two simultaneous transfers.
-- Show atomic reservation of limit capacity.
-- Rebuild counters from source history.
-
-### Pillar C — “Risk decisions must survive policy changes”
-
-- Evaluate under version A.
-- Activate version B.
-- Reopen old decision and explain it from stored evidence.
-
-### Pillar D — “Shadow mode before enforcement”
-
-- Show simulation and expected review workload.
-- Run a shadow policy.
-- Explain rollback criteria.
-
 ## Do not waste time on
 
 - black-box ML model training;

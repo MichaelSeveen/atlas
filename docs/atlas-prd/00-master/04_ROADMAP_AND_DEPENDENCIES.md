@@ -49,7 +49,6 @@ flowchart LR
 - Frontend design system and accessibility harness may proceed during Phase 00.
 - Ledger documentation and accounting examples may proceed while identity integration is built.
 - Provider simulator can be designed during Phase 04 but cannot be integrated until internal transfer invariants pass.
-- Content drafts may be written at any time, but publication must wait for implementation evidence.
 
 ## Work that must not be parallelised prematurely
 

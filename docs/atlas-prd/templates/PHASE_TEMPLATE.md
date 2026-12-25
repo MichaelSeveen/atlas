@@ -160,17 +160,6 @@ A reviewer can perform a named end-to-end scenario, inject at least one meaningf
 - runbooks/game-day/postmortem;
 - sanitized demo assets.
 
-## X content pillars
-
-### Pillar A — [Specific engineering truth]
-
-- Hook.
-- Artifact.
-- Test/failure result.
-- Limitation/trade-off.
-
-### Pillar B — ...
-
 ## Do not waste time on
 
 List plausible but low-signal, premature, unsafe, or out-of-scope work.
@@ -182,5 +171,5 @@ List plausible but low-signal, premature, unsafe, or out-of-scope work.
 - [ ] Contracts/conformance complete.
 - [ ] Critical tests and security gates pass.
 - [ ] Operational/recovery path exists.
-- [ ] Evidence/content captured.
+- [ ] Evidence captured.
 - [ ] Limitations explicit.

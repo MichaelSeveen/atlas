@@ -53,8 +53,7 @@ Phase 12.
 - security control mapping;
 - restore/game-day reports;
 - benchmark methodology;
-- privacy/retention design;
-- content notebook.
+- privacy/retention design.
 
 ## Flagship demo script
 
@@ -89,7 +88,6 @@ The demo must include at least one failure. A happy-path-only demo does not repr
 - `POR-007` Benchmarks include hardware, dataset, workload, commit, and invariant result.
 - `POR-008` Security evidence is sanitized without becoming vague.
 - `POR-009` Known limitations and unimplemented items are explicit.
-- `POR-010` Content posts link back to durable docs, not the reverse.
 
 ## Portfolio pages
 
@@ -185,36 +183,6 @@ The UI should show dense data with hierarchy, accessible interaction, keyboard n
 - spelling and accounting terminology reviewed;
 - limitations and license visible;
 - security contact and safe-testing rules visible.
-
-## X content pillars
-
-### Pillar A — “The seven-minute Atlas failure demo”
-
-A tight screen recording of the flagship scenario with trace, journal, webhook retry, and reconciliation break.
-
-### Pillar B — “What I deliberately did not build”
-
-- no real funds, card data, microservice sprawl, AI decisions, or fake compliance;
-- explain why each exclusion improved signal.
-
-### Pillar C — “The claims ledger for my portfolio project”
-
-- show claim → test/evidence → limitation;
-- explain why this is more credible than adjectives.
-
-### Pillar D — “A guided code review of one transfer”
-
-- API contract;
-- domain command;
-- risk and hold;
-- posting transaction;
-- outbox;
-- adversarial tests;
-- UI timeline.
-
-### Pillar E — “What broke during the build”
-
-Publish three real engineering postmortems: one concurrency bug, one security issue, one operational/reconciliation problem. Include regression tests.
 
 ## Do not waste time on
 

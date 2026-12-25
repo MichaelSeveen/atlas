@@ -159,32 +159,6 @@ Alerts:
 
 A reviewer can provision wallets, explain posted/held/available values, race two holds, partially capture and expire a hold, freeze a wallet, attempt closure with blockers, inspect the journal and hold timeline, and rebuild the projection with zero variance.
 
-## X content pillars
-
-### Pillar A — “Pending balance, ledger balance, and available balance are not synonyms”
-
-- Use one wallet example.
-- Show ledger postings and off-ledger reservation.
-- Explain why the API returns all three values.
-
-### Pillar B — “The double-spend bug lives between two innocent requests”
-
-- Run the concurrent hold test live.
-- Show the row lock/serializable behaviour.
-- Verify final ledger and available balance.
-
-### Pillar C — “A partial capture is where toy state machines break”
-
-- Show hold state diagram.
-- Capture part, expire remainder, retry callbacks.
-- Publish the invariant `captured + released + remaining = original`.
-
-### Short-form posts
-
-- “Why Redis is not my wallet balance.”
-- A customer-facing explanation of held funds and the backend model behind it.
-- “There is no Edit Balance button in my operations console.”
-
 ## Do not waste time on
 
 - many wallet themes or card-like animations;

@@ -69,7 +69,6 @@ A feature or requirement is done only when all applicable items are satisfied.
 - Requirement traceability row points to tests and evidence.
 - Screenshots/traces/reports are sanitized and tied to source revision.
 - Known limitations and deferred risks are documented.
-- At least one evidence-led content artifact is captured when the phase calls for it.
 
 ## Phase-level done
 
@@ -83,8 +82,7 @@ A phase is complete only when:
 6. dashboards and alert tests exist;
 7. performance/resource behaviour is measured where introduced;
 8. threat/risk/traceability registers are updated;
-9. content pillars are backed by real evidence;
-10. no headline claim exceeds what was proven.
+9. no headline claim exceeds what was proven.
 
 ## Release-level done
 

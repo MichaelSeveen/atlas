@@ -190,32 +190,6 @@ Alerts:
 
 A reviewer can generate a period statement, independently reconcile opening/movements/closing, test month-end and reversal cases, produce safe CSV/JSON/PDF, verify and tamper with an audit manifest, submit a data-export request, close a synthetic account with blockers, run retention dry-run/execution, and prove ledger verification remains intact.
 
-## X content pillars
-
-### Pillar A — “A bank statement is a temporal systems test”
-
-- Show effective/posting/settlement dates.
-- Demonstrate a reversal across month boundary.
-- Reconcile opening plus movements to closing.
-
-### Pillar B — “CSV export is an injection surface”
-
-- Demonstrate formula payload.
-- Open safe export.
-- Explain field allowlists and async jobs.
-
-### Pillar C — “The right to deletion does not mean deleting the ledger”
-
-- Explain pseudonymisation and retained financial references.
-- Demonstrate closure blockers and retention report.
-- Avoid legal overclaim.
-
-### Pillar D — “Tamper-evident audit logs need a failure model”
-
-- Show what the hash/signature design can detect.
-- Tamper, delete, reorder, and verify.
-- Explain what it cannot guarantee alone.
-
 ## Do not waste time on
 
 - a general BI product;

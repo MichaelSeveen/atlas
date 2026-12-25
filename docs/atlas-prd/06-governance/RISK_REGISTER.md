@@ -25,7 +25,6 @@ Likelihood and impact use `Low`, `Medium`, `High`, `Critical`. Residual rating i
 | RSK-017 | Key rotation or restore makes encrypted evidence unusable | Critical | key inventory/versioning/rotation/restore test | rotation + isolated restore | Medium |
 | RSK-018 | Dependency/toolchain compromise reaches release | High | pinned deps, SBOM, signed provenance, reviews | release supply-chain evidence | Medium |
 | RSK-019 | Asynchronous jobs become permanently stuck without operator path | High | watchdog, age SLO, retry/DLQ/case workflow | stuck-job game day | Low |
-| RSK-020 | Build-in-public posts disclose exploit paths or unsupported claims | High | content disclosure and claims checklist | content review log | Low |
 | RSK-021 | Project takes too long and never reaches coherent demo | High | vertical phase acceptance and evidence gates | phase completion burn-up | Medium |
 | RSK-022 | Simulation is so simplistic it fails to demonstrate real system judgement | High | adversarial provider/KYC/scenario engines | scenario catalogue/demo | Low |
 | RSK-023 | Overengineering consumes effort without reviewer signal | High | non-goals and evidence-value prioritization | phase review: control/demo value | Medium |

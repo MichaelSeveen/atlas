@@ -8,13 +8,12 @@ This is not an MVP brief, a generated backlog dump, a licensed financial product
 
 ## Pack at a glance
 
-- 14 ordered implementation phases, each with its own acceptance gate and X content pillars.
-- 399 stable product/control requirements.
+- 14 ordered implementation phases, each with its own acceptance gate.
+- 398 stable product/control requirements.
 - 60 explicit threat scenarios.
 - 154 centralized adversarial tests, in addition to phase-specific tests.
 - 30-path OpenAPI 3.1.1 reference contract and 17-message AsyncAPI 3.0.0 event contract.
-- 70 evidence-led X content items mapped to implementation phases.
-- Architecture, security, privacy, reliability, DR, API, testing, governance, ADR, and evidence templates.
+- Architecture, security, privacy, reliability, DR, API, testing, governance, and evidence templates.
 
 Counts describe this PRD pack, not implemented product capability.
 
@@ -33,11 +32,11 @@ Counts describe this PRD pack, not implemented product capability.
 ## How to execute the project
 
 1. Read the product charter, scope guardrails, glossary, requirements gates, and roadmap.
-2. Read every architecture document and accepted ADR before feature code.
+2. Read every architecture document before feature code.
 3. Implement phases in order. Later UI work must not invent semantics that the ledger/state/security model has not defined.
 4. Treat OpenAPI, AsyncAPI, database migrations, permission catalog, posting templates, threat register, and runbooks as first-class source artifacts.
-5. A phase is not complete until its acceptance scenario, adversarial tests, operations path, evidence, and content artifacts are complete.
-6. Keep requirement IDs stable and update the traceability/evidence/claims ledgers as implementation evolves.
+5. A phase is not complete until its acceptance scenario, adversarial tests, operations path, and evidence are complete.
+6. Keep requirement IDs stable and update the traceability/claims ledgers as implementation evolves.
 7. Publish only evidence-backed statements: diagrams, exact journal flows, failure demonstrations, security denials, benchmarks with workload, game days, and postmortems.
 
 ## Recommended repository layout
@@ -99,7 +98,6 @@ The exact folders may change, but dependency and data ownership boundaries may n
 - [`03_API_AND_EVENT_STANDARDS.md`](01-architecture/03_API_AND_EVENT_STANDARDS.md)
 - [`04_RELIABILITY_OBSERVABILITY_DR.md`](01-architecture/04_RELIABILITY_OBSERVABILITY_DR.md)
 - [`05_PRIVACY_AND_REGULATORY_ALIGNMENT.md`](01-architecture/05_PRIVACY_AND_REGULATORY_ALIGNMENT.md)
-- [`06_ARCHITECTURE_DECISIONS.md`](01-architecture/06_ARCHITECTURE_DECISIONS.md)
 
 ### 02 — Ordered implementation phases
 
@@ -134,11 +132,6 @@ The exact folders may change, but dependency and data ownership boundaries may n
 - [`PERFORMANCE_AND_CHAOS_PLAN.md`](04-testing/PERFORMANCE_AND_CHAOS_PLAN.md)
 - [`SECURITY_VERIFICATION_PLAN.md`](04-testing/SECURITY_VERIFICATION_PLAN.md)
 
-### 05 — Build-in-public content
-
-- [`X_CONTENT_SYSTEM.md`](05-content/X_CONTENT_SYSTEM.md)
-- [`CONTENT_CALENDAR.md`](05-content/CONTENT_CALENDAR.md)
-
 ### 06 — Governance and evidence
 
 - [`CONTROL_BASELINE.md`](06-governance/standards/CONTROL_BASELINE.md)
@@ -147,15 +140,10 @@ The exact folders may change, but dependency and data ownership boundaries may n
 - [`RISK_REGISTER.md`](06-governance/RISK_REGISTER.md)
 - [`DEFINITION_OF_DONE.md`](06-governance/DEFINITION_OF_DONE.md)
 - [`CLAIMS_LEDGER.csv`](06-governance/CLAIMS_LEDGER.csv)
-- [`EVIDENCE_INDEX.md`](06-governance/EVIDENCE_INDEX.md)
-- [`adrs/`](06-governance/adrs/)
-- [`PACK_VALIDATION_REPORT.md`](PACK_VALIDATION_REPORT.md)
-- `MANIFEST.sha256` — integrity digests for the packaged source files
 
 ### Templates
 
 - [`PHASE_TEMPLATE.md`](templates/PHASE_TEMPLATE.md)
-- [`ADR_TEMPLATE.md`](templates/ADR_TEMPLATE.md)
 - [`RFC_TEMPLATE.md`](templates/RFC_TEMPLATE.md)
 - [`INCIDENT_POSTMORTEM_TEMPLATE.md`](templates/INCIDENT_POSTMORTEM_TEMPLATE.md)
 

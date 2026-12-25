@@ -42,7 +42,7 @@ tasks:
     desc: Contract is compatible with main and the generated types are current.
     deps: [web:install]
     cmds:
-      - '{{.OASDIFF}} breaking --fail-on ERR origin/main:{{.OPENAPI}} {{.OPENAPI}}'   # oasdiff reads the first one from git itself
+      - '{{.OASDIFF}} breaking --fail-on ERR --severity-levels tools/oasdiff/levels.txt origin/main:{{.OPENAPI}} {{.OPENAPI}}'   # oasdiff reads the first one from git itself
       - cd apps/web && bun run check:api   # fails if the generated types are stale
 
   test:db:

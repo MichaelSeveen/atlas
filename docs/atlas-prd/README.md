@@ -8,7 +8,7 @@ This is not an MVP brief, a generated backlog dump, a licensed financial product
 
 ## Pack at a glance
 
-- 14 ordered implementation phases, each with its own acceptance gate.
+- 14 implementation phase documents, each with its own acceptance gate.
 - 398 stable product/control requirements.
 - 60 explicit threat scenarios.
 - 154 centralized adversarial tests, in addition to phase-specific tests.
@@ -22,55 +22,62 @@ Counts describe this PRD pack, not implemented product capability.
 - **Frontend:** React + TypeScript. Vue 3 can replace React, but do not build both.
 - **Backend:** Go modular monolith with separate API, worker, simulator, migration, and controlled admin entry points.
 - **Primary database:** PostgreSQL; SQL-first financial write path and database role separation.
-- **Messaging:** transactional outbox plus an at-least-once broker when asynchronous fan-out begins.
+- **Messaging:** a transactional outbox in PostgreSQL, delivered at least once by a worker; there is no broker ([`DECISIONS.md`](../engineering/DECISIONS.md) section 8).
 - **Ephemeral state:** Redis only for rate limiting, short-lived coordination, and caching—never financial or authorization truth.
-- **Object storage:** encrypted storage for synthetic evidence, statements, provider files, and signed manifests.
+- **Object storage:** none. It returns with its first caller, by a new decision ([`DECISIONS.md`](../engineering/DECISIONS.md) 3.3).
 - **Observability:** OpenTelemetry-compatible traces, metrics, and structured logs.
-- **Contracts:** source-controlled OpenAPI and AsyncAPI, validated and compatibility-checked in CI.
+- **Contracts:** source-controlled OpenAPI and AsyncAPI. CI checks the implemented OpenAPI file for breaking changes against `main`.
 - **External dependencies:** deterministic KYC/payment/settlement simulators; no real money, cardholder data, or real identity documents.
 
 ## How to execute the project
 
 1. Read the product charter, scope guardrails, glossary, requirements gates, and roadmap.
 2. Read every architecture document before feature code.
-3. Implement phases in order. Later UI work must not invent semantics that the ledger/state/security model has not defined.
+3. The phase documents define what is built; the order of work is the plan's, not the phase numbers ([`DECISIONS.md`](../engineering/DECISIONS.md) 3.1, [`PLAN-PRODUCT.md`](../engineering/audit/PLAN-PRODUCT.md)). Later UI work must not invent semantics that the ledger/state/security model has not defined.
 4. Treat OpenAPI, AsyncAPI, database migrations, permission catalog, posting templates, threat register, and runbooks as first-class source artifacts.
 5. A phase is not complete until its acceptance scenario, adversarial tests, operations path, and evidence are complete.
 6. Keep requirement IDs stable and update the traceability/claims ledgers as implementation evolves.
 7. Publish only evidence-backed statements: diagrams, exact journal flows, failure demonstrations, security denials, benchmarks with workload, game days, and postmortems.
 
-## Recommended repository layout
+## Repository layout
 
 ```text
 apps/
-  web/                 # React or Vue customer/merchant/workforce surfaces
+  web/                 # React web app
 cmd/
   api/
-  worker/
-  simulator/
-  migrate/
+  worker/              # process only, no jobs yet
+  simulator/           # process only, no providers yet
+  dbctl/
+  envctl/
 internal/
-  identity/
-  customer/
-  kyc/
-  ledger/
-  wallet/
-  risk/
-  transfers/
-  merchant/
-  providers/
-  settlement/
-  reconciliation/
-  cases/
-  reporting/
   audit/
+  identity/
+  operations/
   platform/
 db/
   migrations/
-  queries/
+  recovery/
+  roles/
+  seeds/
+  tests/
+  tools/
+deploy/
+  environments/
+  local/
+  seeds/
+docs/
+  atlas-prd/           # this pack
+  engineering/         # status, decisions and the plan
+tools/                 # one manifest per tool
+  lint/
+  oasdiff/
+  openapi-types/
+  task/
+  vuln/
 ```
 
-The exact folders may change, but dependency and data ownership boundaries may not become implicit.
+This is what exists today; a module that is not built yet has no directory. The exact folders may change, but dependency and data ownership boundaries may not become implicit.
 
 ## Document map
 
@@ -91,7 +98,7 @@ The exact folders may change, but dependency and data ownership boundaries may n
 - [`04_RELIABILITY_OBSERVABILITY_DR.md`](01-architecture/04_RELIABILITY_OBSERVABILITY_DR.md)
 - [`05_PRIVACY_AND_REGULATORY_ALIGNMENT.md`](01-architecture/05_PRIVACY_AND_REGULATORY_ALIGNMENT.md)
 
-### 02 — Ordered implementation phases
+### 02 — Implementation phases
 
 - [`PHASE-00_ENGINEERING_FOUNDATION.md`](02-phases/PHASE-00_ENGINEERING_FOUNDATION.md)
 - [`PHASE-01_IDENTITY_ACCESS_TENANCY.md`](02-phases/PHASE-01_IDENTITY_ACCESS_TENANCY.md)

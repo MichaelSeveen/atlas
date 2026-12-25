@@ -585,7 +585,7 @@ function MemberRow({
             <button className="button compact danger" type="button" onClick={onRemove}>Remove</button>
           )}
           {hasPermission(principal, "organization.members.remove") && member.role === "merchant_admin" && (
-            <button className="button compact" type="button" disabled title="Fresh step-up and last-administrator policy are not yet ratified">Removal unavailable</button>
+            <button className="button compact" type="button" disabled title="The last-administrator rule is settled, but the server does not enforce it yet">Removal unavailable</button>
           )}
         </div>
       )}

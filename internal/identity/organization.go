@@ -308,8 +308,9 @@ type OrganizationStore interface {
 	RevokeMember(context.Context, RevokeOrganizationMemberCommand) (RevokeOrganizationMemberResult, error)
 }
 
-// UpdateOrganizationMemberRole executes only the direct viewer/operator lane. Administrator
-// transitions remain fail-closed until the Operations-owned approval workflow exists.
+// UpdateOrganizationMemberRole changes a member between the viewer and operator
+// roles. It never makes or unmakes an administrator: the store refuses that
+// here, and a change to or from merchant_admin is made through an approval.
 func (service *Service) UpdateOrganizationMemberRole(
 	ctx context.Context,
 	request UpdateOrganizationMemberRoleRequest,
@@ -378,9 +379,11 @@ func (service *Service) UpdateOrganizationMemberRole(
 	})
 }
 
-// RevokeOrganizationMember executes only the direct viewer/operator lane.
-// Administrator removal remains fail-closed until its exact step-up and
-// last-administrator execution policy is implemented.
+// RevokeOrganizationMember ends a viewer's or operator's membership. An
+// administrator's is refused with
+// ErrMembershipAdministratorRemovalUnavailable. Removal by approval, and the
+// guard that keeps an organization's last administrators, are settled
+// (DECISIONS.md 3.5) and not enforced here yet.
 func (service *Service) RevokeOrganizationMember(
 	ctx context.Context,
 	request RevokeOrganizationMemberRequest,

@@ -1,37 +1,30 @@
+# .github/dependabot.yml
 version: 2
 updates:
   - package-ecosystem: gomod
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    labels: [dependencies, go]
+    directories: ['/', '/tools/task', '/tools/lint', '/tools/vuln', '/tools/oasdiff']
+    schedule: { interval: weekly, day: monday }
+    groups:
+      go: { update-types: [minor, patch] }
   - package-ecosystem: bun
     directory: /apps/web
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    labels: [dependencies, frontend]
+    schedule: { interval: weekly, day: monday }
+    groups:
+      web: { update-types: [minor, patch] }
+  - package-ecosystem: bun
+    directory: /tools/openapi-types
+    schedule: { interval: weekly, day: monday }
+    ignore:
+      - dependency-name: typescript   # the type generator needs TypeScript 5
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    labels: [dependencies, ci]
-  - package-ecosystem: docker
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { patterns: ['*'] }
+  - package-ecosystem: docker-compose
     directory: /deploy/local
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    labels: [dependencies, containers]
+    schedule: { interval: weekly, day: monday }
   - package-ecosystem: docker
-    directory: /apps/web
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    labels: [dependencies, containers]
+    directories: ['/deploy/local', '/apps/web']   # where the two container files are
+    schedule: { interval: weekly, day: monday }

@@ -21,11 +21,12 @@ apps/web/dist/
 .idea/
 .vscode/
 .tmp/
+.task/
 tmp/
 *.swp
 *.swo
 .DS_Store
 Thumbs.db
 
-# Local logs; evidence reports belong under evidence/ and stay versionable.
+# Local logs
 *.log

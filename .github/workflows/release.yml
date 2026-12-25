@@ -35,18 +35,19 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
         with:
-          go-version-file: .go-version
+          go-version-file: go.mod
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.0
+          bun-version-file: apps/web/package.json
       - name: Resolve deterministic source metadata
         id: source
         shell: bash
         run: echo "build_time=$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
       - name: Run release preflight
-        shell: pwsh
-        run: ./scripts/verify-s08.ps1 -Live -History -SupplyChain -CleanClone -HistoricalEvidence -ContainerRuntime docker
+        run: |
+          go tool -modfile=tools/task/go.mod task check
+          go tool -modfile=tools/task/go.mod task test:db
       - name: Set up Buildx
         uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
       - name: Authenticate to GHCR
@@ -75,25 +76,25 @@ jobs:
           push: true
           tags: ${{ env.WEB_IMAGE }}:${{ github.sha }}
           build-args: SOURCE_REVISION=${{ github.sha }}
-      - name: Install hash-verified release tools and generate SPDX SBOMs
+      - name: Install syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Generate SPDX SBOMs
         shell: pwsh
         run: |
-          ./scripts/bootstrap-s07-tools.ps1
-          $tools = Join-Path $PWD '.tmp/s07-tools/bin'
-          New-Item -ItemType Directory -Force '.tmp/s07-reports' | Out-Null
-          & (Join-Path $tools 'syft') "registry:${env:BACKEND_IMAGE}@${{ steps.backend.outputs.digest }}" -o "spdx-json=.tmp/s07-reports/backend-image.spdx.json"
+          syft "registry:${env:BACKEND_IMAGE}@${{ steps.backend.outputs.digest }}" -o "spdx-json=${{ runner.temp }}/backend-image.spdx.json"
           if ($LASTEXITCODE -ne 0) { throw 'backend SBOM failed' }
-          & (Join-Path $tools 'syft') "registry:${env:WEB_IMAGE}@${{ steps.web.outputs.digest }}" -o "spdx-json=.tmp/s07-reports/web-image.spdx.json"
+          syft "registry:${env:WEB_IMAGE}@${{ steps.web.outputs.digest }}" -o "spdx-json=${{ runner.temp }}/web-image.spdx.json"
           if ($LASTEXITCODE -ne 0) { throw 'web SBOM failed' }
       - name: Keyless-sign immutable image digests
         shell: pwsh
         env:
           COSIGN_YES: "true"
         run: |
-          $cosign = Join-Path $PWD '.tmp/s07-tools/bin/cosign'
-          & $cosign sign "${env:BACKEND_IMAGE}@${{ steps.backend.outputs.digest }}"
+          cosign sign "${env:BACKEND_IMAGE}@${{ steps.backend.outputs.digest }}"
           if ($LASTEXITCODE -ne 0) { throw 'backend signing failed; unsigned fallback is forbidden' }
-          & $cosign sign "${env:WEB_IMAGE}@${{ steps.web.outputs.digest }}"
+          cosign sign "${env:WEB_IMAGE}@${{ steps.web.outputs.digest }}"
           if ($LASTEXITCODE -ne 0) { throw 'web signing failed; unsigned fallback is forbidden' }
       - name: Attest backend build provenance
         uses: actions/attest@c32b4b8b198b65d0bd9d63490e847ff7b53989d4 # v4.0.0
@@ -106,7 +107,7 @@ jobs:
         with:
           subject-name: ${{ env.BACKEND_IMAGE }}
           subject-digest: ${{ steps.backend.outputs.digest }}
-          sbom-path: .tmp/s07-reports/backend-image.spdx.json
+          sbom-path: ${{ runner.temp }}/backend-image.spdx.json
           push-to-registry: true
       - name: Attest web build provenance
         uses: actions/attest@c32b4b8b198b65d0bd9d63490e847ff7b53989d4 # v4.0.0
@@ -119,14 +120,13 @@ jobs:
         with:
           subject-name: ${{ env.WEB_IMAGE }}
           subject-digest: ${{ steps.web.outputs.digest }}
-          sbom-path: .tmp/s07-reports/web-image.spdx.json
+          sbom-path: ${{ runner.temp }}/web-image.spdx.json
           push-to-registry: true
       - name: Verify signatures and provenance identities
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $cosign = Join-Path $PWD '.tmp/s07-tools/bin/cosign'
           $identity = '^https://github.com/MichaelSeveen/atlas/.github/workflows/release.yml@refs/(heads/main|tags/.+)$'
           $attestationPolicy = @(
             '--repo', 'MichaelSeveen/atlas',
@@ -135,7 +135,7 @@ jobs:
             '--source-ref', '${{ github.ref }}'
           )
           foreach ($artifact in @("${env:BACKEND_IMAGE}@${{ steps.backend.outputs.digest }}", "${env:WEB_IMAGE}@${{ steps.web.outputs.digest }}")) {
-            & $cosign verify --certificate-identity-regexp $identity --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' $artifact
+            cosign verify --certificate-identity-regexp $identity --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' $artifact
             if ($LASTEXITCODE -ne 0) { throw "signature verification failed for $artifact" }
             gh attestation verify "oci://$artifact" @attestationPolicy --predicate-type 'https://slsa.dev/provenance/v1'
             if ($LASTEXITCODE -ne 0) { throw "provenance verification failed for $artifact" }
@@ -146,6 +146,6 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: atlas-sboms-${{ github.sha }}
-          path: .tmp/s07-reports/*.spdx.json
+          path: ${{ runner.temp }}/*.spdx.json
           if-no-files-found: error
           retention-days: 90

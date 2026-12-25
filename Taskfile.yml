@@ -1,0 +1,123 @@
+# Taskfile.yml
+version: '3'
+
+vars:
+  LINT: go tool -modfile=tools/lint/go.mod golangci-lint
+  VULN: go tool -modfile=tools/vuln/go.mod govulncheck
+  OASDIFF: go tool -modfile=tools/oasdiff/go.mod oasdiff
+  OPENAPI: docs/atlas-prd/03-contracts/openapi.yaml
+  RACE: '{{if .CI}}-race{{end}}'
+  # Until R2-2 and R2-4: the stack and the settings file the old generator writes.
+  LEGACY_ENV: .tmp/environments/local/runtime.env
+  LEGACY_COMPOSE: '{{.ATLAS_COMPOSE | default "docker compose"}} --file deploy/local/compose.yaml --env-file {{.LEGACY_ENV}}'
+
+tasks:
+  check:
+    desc: Format, lint, unit tests, web checks, contract checks. Needs no services.
+    deps: [check:go, check:web, contracts]
+
+  check:go:
+    cmds:
+      - '{{.LINT}} fmt --diff'
+      - '{{.LINT}} run'
+      - go vet ./...   # until R4-7: the linter's own vet pass does not read the excluded legacy directories
+      - go test ./...
+
+  check:web:
+    dir: apps/web
+    deps: [web:install]
+    cmds:
+      - bun run lint
+      - bun run typecheck
+      - bun test
+
+  web:install:
+    internal: true
+    run: once   # check:web and contracts both need it, and they run side by side
+    cmds:
+      - cd apps/web && bun install --frozen-lockfile
+      - cd tools/openapi-types && bun install --frozen-lockfile   # the type generator has its own packages
+
+  contracts:
+    desc: Contract is compatible with main and the generated types are current.
+    deps: [web:install]
+    cmds:
+      - '{{.OASDIFF}} breaking --fail-on ERR origin/main:{{.OPENAPI}} {{.OPENAPI}}'   # oasdiff reads the first one from git itself
+      - cd apps/web && bun run check:api   # fails if the generated types are stale
+
+  test:db:
+    desc: Every Go test and the four shell tests of the database, on real PostgreSQL and Redis. Nothing may skip.
+    cmds:
+      - task: db:legacy
+      - for: [migration_lanes.sh, phase01_identity.sh, role_matrix.sh, lock_timeout.sh]
+        cmd: '{{.LEGACY_COMPOSE}} exec -T postgres sh /database/tests/{{.ITEM}}'
+      - task: test:db:go
+
+  test:db:go:
+    internal: true
+    dotenv: ['{{.LEGACY_ENV}}']   # read when this task starts, after db:legacy has written it
+    cmds:
+      - |
+        export ATLAS_P01_DATABASE_URL="postgres://${ATLAS_POSTGRES_API_USER:?}:${ATLAS_POSTGRES_API_PASSWORD:?}@127.0.0.1:15432/${ATLAS_POSTGRES_DB:?}?sslmode=disable"
+        export ATLAS_P01_MIGRATION_DATABASE_URL="postgres://${ATLAS_POSTGRES_MIGRATION_USER:?}:${ATLAS_POSTGRES_MIGRATION_PASSWORD:?}@127.0.0.1:15432/${ATLAS_POSTGRES_DB:?}?sslmode=disable"
+        export ATLAS_P01_REDIS_ADDR=127.0.0.1:16379 ATLAS_P01_REDIS_PASSWORD="${ATLAS_REDIS_PASSWORD:?}"
+        export ATLAS_S08_DATABASE_INTEGRATION=1 ATLAS_POSTGRES_HOST=127.0.0.1 ATLAS_POSTGRES_PORT=15432
+        status=0
+        # -p 1: these tests share one database, and two packages at once fail each other.
+        go test {{.RACE}} -count=1 -p 1 -v ./... > .tmp/database-tests.log 2>&1 || status=$?
+        cat .tmp/database-tests.log
+        if git grep --no-index -n -E '^[[:space:]]*--- SKIP' -- .tmp/database-tests.log; then status=1; fi
+        exit "$status"
+
+  db:legacy:
+    internal: true
+    run: once
+    cmds:
+      - go run ./cmd/envctl prepare --environment local --config-dir deploy/environments --state-root .tmp/environments
+      - '{{.LEGACY_COMPOSE}} up --detach postgres redis'
+      - task: db:wait
+        vars: { SERVICE: postgres }
+      - for: [roles/bootstrap.sh, tools/apply-migrations.sh, tools/apply-phase-01-seeds.sh]
+        cmd: '{{.LEGACY_COMPOSE}} exec -T postgres sh /database/{{.ITEM}}'
+
+  db:wait:
+    internal: true
+    cmds:
+      # Both commands run inside the container, so nothing here needs a tool on the machine that runs the task.
+      - |
+        tries=0
+        until {{.LEGACY_COMPOSE}} {{.PROFILE}} exec -T {{.SERVICE}} pg_isready --quiet --host 127.0.0.1 --port 5432; do
+          tries=$((tries + 1))
+          if [ "$tries" -ge 60 ]; then exit 1; fi
+          {{.LEGACY_COMPOSE}} {{.PROFILE}} exec -T {{.SERVICE}} sleep 1
+        done
+
+  db:drill:
+    desc: Base backup, WAL archive, point-in-time restore into a second server, verify.
+    cmds:
+      - task: db:legacy
+      - '{{.LEGACY_COMPOSE}} exec -T postgres sh /database/tests/phase01_credential_recovery.sh setup'
+      - defer: '{{.LEGACY_COMPOSE}} exec -T postgres sh /database/tests/phase01_credential_recovery.sh cleanup'
+      - '{{.LEGACY_COMPOSE}} exec -T postgres sh /database/recovery/backup.sh'
+      - '{{.LEGACY_COMPOSE}} --profile recovery up --detach --force-recreate postgres-restore'
+      - task: db:wait
+        vars: { SERVICE: postgres-restore, PROFILE: --profile recovery }
+      - '{{.LEGACY_COMPOSE}} --profile recovery exec -T postgres-restore sleep 2'   # a recreated server can answer once before it settles
+      - task: db:wait
+        vars: { SERVICE: postgres-restore, PROFILE: --profile recovery }
+      - '{{.LEGACY_COMPOSE}} --profile recovery exec -T postgres-restore sh /recovery/verify-restore.sh'
+      - '{{.LEGACY_COMPOSE}} --profile recovery stop postgres-restore'
+
+  vuln:
+    cmds:
+      - '{{.VULN}} ./...'
+
+  fuzz:
+    desc: Run every fuzz target for FUZZTIME (default 60s). Go fuzzes one target per invocation.
+    cmds:
+      - |
+        go list ./... | while read -r pkg; do
+          go test "$pkg" -list '^Fuzz' | grep '^Fuzz' | while read -r target; do
+            go test "$pkg" -run '^$' -fuzz "^${target}\$" -fuzztime {{.FUZZTIME | default "60s"}} || exit 1
+          done || exit 1
+        done

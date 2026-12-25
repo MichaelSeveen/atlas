@@ -1,5 +1,4 @@
-ARG GO_IMAGE=docker.io/library/golang:1.25.12-alpine3.23@sha256:cc985ef6f9c3bf9ece7488129c9abe0a150388ccdfa428d886fc709dca0b230a
-FROM ${GO_IMAGE} AS build
+FROM docker.io/library/golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -20,7 +19,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -ldflags="-s -w -X main.sourceRevision=${SOURCE_REVISION} -X main.buildTime=${BUILD_TIME}" \
     -o /out/simulator ./cmd/simulator
 
-FROM docker.io/library/alpine:3.23.5@sha256:1beb0dc0a51de7ff38e3b5274078a2e0b81113ba5c7535e1a03d5913a5edbda3
+FROM docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 ARG SOURCE_REVISION=development
 LABEL org.opencontainers.image.source="https://github.com/MichaelSeveen/atlas" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \

@@ -14,8 +14,6 @@
   "services": [
     {"name": "postgres", "address": "postgres.test.atlas.invalid:5432", "synthetic": true},
     {"name": "redis", "address": "redis.test.atlas.invalid:6379", "synthetic": true},
-    {"name": "broker", "address": "broker.test.atlas.invalid:4222", "synthetic": true},
-    {"name": "object-storage", "address": "objects.test.atlas.invalid:9000", "synthetic": true},
     {"name": "telemetry", "address": "telemetry.test.atlas.invalid:4317", "synthetic": true},
     {"name": "identity-provider", "address": "identity.test.atlas.invalid:8080", "synthetic": true}
   ],
@@ -24,9 +22,7 @@
     "encryption": "secret://atlas/test/encryption",
     "database": "secret://atlas/test/database",
     "identity": "secret://atlas/test/identity",
-    "merchant": "secret://atlas/test/merchant",
-    "broker": "secret://atlas/test/broker",
-    "object-storage": "secret://atlas/test/object-storage"
+    "merchant": "secret://atlas/test/merchant"
   },
   "oidc_providers": [
     {

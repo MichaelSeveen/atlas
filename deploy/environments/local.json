@@ -14,8 +14,6 @@
   "services": [
     {"name": "postgres", "address": "postgres:5432", "synthetic": true},
     {"name": "redis", "address": "redis:6379", "synthetic": true},
-    {"name": "broker", "address": "nats:4222", "synthetic": true},
-    {"name": "object-storage", "address": "minio:9000", "synthetic": true},
     {"name": "telemetry", "address": "otel-collector:4317", "synthetic": true},
     {"name": "identity-provider", "address": "keycloak:8080", "synthetic": true}
   ],
@@ -24,9 +22,7 @@
     "encryption": "secret://atlas/local/encryption",
     "database": "secret://atlas/local/database",
     "identity": "secret://atlas/local/identity",
-    "merchant": "secret://atlas/local/merchant",
-    "broker": "secret://atlas/local/broker",
-    "object-storage": "secret://atlas/local/object-storage"
+    "merchant": "secret://atlas/local/merchant"
   },
   "oidc_providers": [
     {

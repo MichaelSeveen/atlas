@@ -7,7 +7,7 @@
   "rememberMe": false,
   "ssoSessionIdleTimeout": 600,
   "ssoSessionMaxLifespan": 3600,
-  "accessTokenLifespan": 180,
+  "accessTokenLifespan": 300,
   "browserFlow": "atlas-browser-step-up",
   "authenticationFlows": [
     {
@@ -86,7 +86,8 @@
       "email": "workforce-operator@synthetic.invalid",
       "firstName": "Synthetic",
       "lastName": "Workforce Operator",
-      "attributes": {"synthetic_data": ["true"]}
+      "attributes": {"synthetic_data": ["true"]},
+      "credentials": [{"type": "password", "value": "atlas-dev-only", "temporary": false}]
     },
     {
       "id": "00000000-0000-4000-8000-000000000302",
@@ -96,7 +97,8 @@
       "email": "support-analyst@synthetic.invalid",
       "firstName": "Synthetic",
       "lastName": "Support Analyst",
-      "attributes": {"synthetic_data": ["true"]}
+      "attributes": {"synthetic_data": ["true"]},
+      "credentials": [{"type": "password", "value": "atlas-dev-only", "temporary": false}]
     },
     {
       "id": "00000000-0000-4000-8000-000000000303",
@@ -106,7 +108,8 @@
       "email": "risk-analyst@synthetic.invalid",
       "firstName": "Synthetic",
       "lastName": "Risk Analyst",
-      "attributes": {"synthetic_data": ["true"]}
+      "attributes": {"synthetic_data": ["true"]},
+      "credentials": [{"type": "password", "value": "atlas-dev-only", "temporary": false}]
     },
     {
       "id": "00000000-0000-4000-8000-000000000304",
@@ -116,7 +119,8 @@
       "email": "finance-operator@synthetic.invalid",
       "firstName": "Synthetic",
       "lastName": "Finance Operator",
-      "attributes": {"synthetic_data": ["true"]}
+      "attributes": {"synthetic_data": ["true"]},
+      "credentials": [{"type": "password", "value": "atlas-dev-only", "temporary": false}]
     }
   ]
 }

@@ -82,16 +82,14 @@ type Config struct {
 var (
 	serviceNamePattern  = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 	flagKeyPattern      = regexp.MustCompile(`^[a-z][a-z0-9_.-]{2,63}$`)
-	requiredServices    = []string{"broker", "identity-provider", "object-storage", "postgres", "redis", "telemetry"}
+	requiredServices    = []string{"identity-provider", "postgres", "redis", "telemetry"}
 	requiredCredentials = []string{
-		"broker", "database", "encryption", "identity", "merchant", "object-storage", "signing",
+		"database", "encryption", "identity", "merchant", "signing",
 	}
 )
 
 var localServiceHosts = map[string]string{
-	"broker":            "nats",
 	"identity-provider": "keycloak",
-	"object-storage":    "minio",
 	"postgres":          "postgres",
 	"redis":             "redis",
 	"telemetry":         "otel-collector",

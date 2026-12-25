@@ -19,7 +19,7 @@ Two slices: **P2-1** wallets and their read operations, **P2-2** the wallet scre
 | WAL-003 stable rejection | a currency that is not supported cannot be expressed in `money.Currency`; any actor but the system is refused | P2-1 tests 4, 5 |
 | WAL-010 the API returns posted, held, available, currency, as-of and version | `WalletBalance`, from one `ledger.Balances` read | P2-1 tests 6, 13, 14 |
 | WAL-011 available changes atomically with postings | it is computed from the row the posting updated | P1 |
-| WAL-012 pending money is never shown as available | `pending_in` and `pending_out` are zero until P4 gives them meaning; `available` is posted less held | P2-1 test 6 |
+| WAL-012 pending money is never shown as available | `pending_in` and `pending_out` are zero: money set aside for a payout is shown as `held` (P4-1), and no package makes anything else pending; `available` is posted less held | P2-1 test 6 |
 | WAL-013 balance reads never depend on Redis | the read is two PostgreSQL queries | P2-1 test 11 |
 | WAL-014 no negative available | P1 (`balances_available_check`) | P1 |
 
@@ -221,7 +221,7 @@ func (s *Service) Get(ctx context.Context, db pg.DB, actor identity.Actor, id ID
 func (s *Service) List(ctx context.Context, db pg.DB, actor identity.Actor) ([]View, error)
 ```
 
-`List` requires `identity.WalletRead` on `identity.Resource{Type: "wallet", Tenant: actor.TenantID}`, selects by `owner_id` ordered by `wallet_id`, reads all balances with one `ledger.Balances` call and pairs them by account. `walletByID`, `walletOf` and the list reader share one `scanWallet`.
+`List` requires `identity.WalletRead` on the actor's organization, `identity.Resource{Type: "organization", ID: actor.TenantID.Bytes(), Tenant: actor.TenantID}`: a list has no one wallet to name, and an audit entry needs a target with an identifier (`audit_entries_target_check`, R2-6). It selects by `owner_id` ordered by `wallet_id`, reads all balances with one `ledger.Balances` call and pairs them by account. `walletByID`, `walletOf` and the list reader share one `scanWallet`.
 
 ```go
 // file: cmd/api/internal/server/wallets.go

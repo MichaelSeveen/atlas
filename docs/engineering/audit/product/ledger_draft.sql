@@ -108,20 +108,20 @@ CREATE TABLE atlas_ledger.journal_legs (
 CREATE INDEX journal_legs_account_code_idx ON atlas_ledger.journal_legs (account_code);
 
 INSERT INTO atlas_ledger.account_templates (code, account_class, normal_side, allow_negative, owned) VALUES
-    ('wallet',          'liability', 'credit', false, true),   -- what Atlas owes a wallet owner
-    ('settlement_bank', 'asset',     'debit',  false, false);  -- money Atlas holds at its bank
+    ('wallet',              'liability', 'credit', false, true),   -- what Atlas owes a wallet owner
+    ('provider_receivable', 'asset',     'debit',  false, false);  -- what the provider owes Atlas for deposits it took in
 
 -- Only the worker records money arriving from outside. A compromised API
 -- process can move money between wallets, which is its job, but cannot create
 -- it, and cannot take a deposit back: reversal stays with the worker until an
 -- API use case needs it (P6), which then adds atlas_api to that row.
 INSERT INTO atlas_ledger.journal_types (journal_type, posts_to_frozen, posted_by) VALUES
-    ('deposit',  false, '{atlas_worker}'),            -- money arrives at the bank for a wallet
+    ('deposit',  false, '{atlas_worker}'),            -- the provider took money in for a wallet
     ('transfer', false, '{atlas_api,atlas_worker}'),  -- wallet to wallet
     ('reversal', true,  '{atlas_worker}');            -- posted only by reverse_journal
 
 INSERT INTO atlas_ledger.journal_legs (journal_type, side, account_code) VALUES
-    ('deposit',  'debit',  'settlement_bank'),
+    ('deposit',  'debit',  'provider_receivable'),
     ('deposit',  'credit', 'wallet'),
     ('transfer', 'debit',  'wallet'),
     ('transfer', 'credit', 'wallet');
@@ -820,8 +820,8 @@ GRANT EXECUTE ON FUNCTION atlas_ledger.reverse_journal, atlas_ledger.verify TO a
 
 -- Fixed identifiers, so every environment has the same ones. A test compares
 -- the currencies here with the list in internal/platform/money.
-SELECT atlas_ledger.open_account('018f6b1c-0000-7000-8000-00000000a001', 'settlement_bank', 'NGN', NULL, '2026-01-01T00:00:00Z');
-SELECT atlas_ledger.open_account('018f6b1c-0000-7000-8000-00000000a002', 'settlement_bank', 'USD', NULL, '2026-01-01T00:00:00Z');
+SELECT atlas_ledger.open_account('018f6b1c-0000-7000-8000-00000000a001', 'provider_receivable', 'NGN', NULL, '2026-01-01T00:00:00Z');
+SELECT atlas_ledger.open_account('018f6b1c-0000-7000-8000-00000000a002', 'provider_receivable', 'USD', NULL, '2026-01-01T00:00:00Z');
 
 RESET ROLE;
 

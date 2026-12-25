@@ -157,14 +157,14 @@ const MaxLineMinor = 1_000_000_000_000_000
 // Ledger posts journals. It holds the platform accounts, which a migration
 // creates and nothing changes.
 type Ledger struct {
-	settlementBank map[money.Currency]AccountID
-	journals       metric.Int64Counter
+	receivable map[money.Currency]AccountID
+	journals   metric.Int64Counter
 }
 
-const selectSettlementBanks = `
+const selectReceivables = `
 	SELECT currency, account_id
 	FROM atlas_ledger.accounts
-	WHERE code = 'settlement_bank' AND owner_id IS NULL`
+	WHERE code = 'provider_receivable' AND owner_id IS NULL`
 
 // Open reads the platform accounts. It fails when a supported currency has none.
 func Open(ctx context.Context, db pg.DB, meter metric.Meter) (*Ledger, error) {
@@ -173,27 +173,27 @@ func Open(ctx context.Context, db pg.DB, meter metric.Meter) (*Ledger, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open ledger: %w", err)
 	}
-	rows, err := db.Query(ctx, selectSettlementBanks)
+	rows, err := db.Query(ctx, selectReceivables)
 	if err != nil {
 		return nil, fmt.Errorf("open ledger: %w", err)
 	}
-	banks := make(map[money.Currency]AccountID)
+	receivables := make(map[money.Currency]AccountID)
 	var (
 		currency money.Currency
 		account  AccountID
 	)
 	if _, err := pgx.ForEachRow(rows, []any{&currency, &account}, func() error {
-		banks[currency] = account
+		receivables[currency] = account
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("open ledger: %w", err)
 	}
 	for _, c := range money.SupportedCurrencies() {
-		if _, ok := banks[c]; !ok {
-			return nil, fmt.Errorf("open ledger: no settlement bank account for %s", c.Code())
+		if _, ok := receivables[c]; !ok {
+			return nil, fmt.Errorf("open ledger: no provider receivable account for %s", c.Code())
 		}
 	}
-	return &Ledger{settlementBank: banks, journals: journals}, nil
+	return &Ledger{receivable: receivables, journals: journals}, nil
 }
 ```
 
@@ -282,17 +282,18 @@ func refusal(outcome string) error {
 ```go
 // file: internal/ledger/template.go
 
-// Deposit is money that reached the settlement bank for a wallet account.
+// Deposit is money the provider took in for a wallet account. The provider
+// owes it to Atlas until a settlement moves it to the bank (P5).
 type Deposit struct {
 	Reference [16]byte // the deposit this journal records
 	Account   AccountID
 	Amount    money.Amount
-	Effective time.Time // the bank's value date; never after At
+	Effective time.Time // the provider's value date; never after At
 	Actor     [16]byte
 	At        time.Time
 }
 
-// PostDeposit credits the account and debits the settlement bank. Only the
+// PostDeposit credits the account and debits the provider receivable. Only the
 // worker's database role may post a deposit; the database refuses any other.
 func (l *Ledger) PostDeposit(ctx context.Context, tx pgx.Tx, d Deposit) (JournalID, error) {
 	if err := checkAmount(d.Amount); err != nil {
@@ -302,7 +303,7 @@ func (l *Ledger) PostDeposit(ctx context.Context, tx pgx.Tx, d Deposit) (Journal
 		kind: "deposit", refType: "deposit", refID: d.Reference,
 		currency: d.Amount.Currency(), effective: d.Effective, at: d.At, actor: d.Actor,
 		lines: []line{
-			{l.settlementBank[d.Amount.Currency()], debit, d.Amount.MinorUnits()},
+			{l.receivable[d.Amount.Currency()], debit, d.Amount.MinorUnits()},
 			{d.Account, credit, d.Amount.MinorUnits()},
 		},
 	})
@@ -426,11 +427,11 @@ P1-1, P1-2 and P1-3 below, in that order.
 
 **Tests first** All in `internal/ledger`. Arrange as the admin pool where a state cannot be produced otherwise; act as `atlas_api` unless the test says worker. Amounts are literals.
 
-1. `TestApplicationRolesCannotWriteLedgerTables` — for `atlas_api` and `atlas_worker`, on every ledger table: `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` each fail with SQLSTATE `42501`; so do `SELECT atlas_ledger._post(…)`, `SELECT atlas_ledger._same_journal(…)`, and `open_account` for a template without an owner (`settlement_bank`): an application role cannot create a platform account.
+1. `TestApplicationRolesCannotWriteLedgerTables` — for `atlas_api` and `atlas_worker`, on every ledger table: `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` each fail with SQLSTATE `42501`; so do `SELECT atlas_ledger._post(…)`, `SELECT atlas_ledger._same_journal(…)`, and `open_account` for a template without an owner (`provider_receivable`): an application role cannot create a platform account.
 2. `TestLedgerObjectsBelongToTheLedgerOwner` — every table and function in `atlas_ledger` is owned by `atlas_ledger_owner`; that role cannot log in; `atlas_migration`'s membership has `inherit_option = false` and `set_option = true`.
 3. `TestPostedRowsCannotChangeEvenForTheOwner` — after `SET ROLE atlas_ledger_owner`: `UPDATE` and `DELETE` on `journals` and on `postings`, and `TRUNCATE atlas_ledger.postings`, fail with `AL005`; `TRUNCATE atlas_ledger.journals` fails with `0A000`, because PostgreSQL refuses to truncate a table that other tables reference before it runs any trigger. The trigger on `journals` is proved as the admin, who passes every privilege check: `TRUNCATE atlas_ledger.journals CASCADE` fails with `AL005` and a message that names `journals`. With `CASCADE` PostgreSQL adds the referencing tables itself, whichever exist by then (P3-1 adds `transfers`), and fires the truncate triggers in the order of that list, the named table first; changing an account's `currency`, `normal_side`, `allow_negative` or `owner_id` fails with `AL005`; deleting an account fails with `AL005`; changing its `status` succeeds.
 4. `TestOpenWalletAccountIsIdempotent` — twice for one owner and currency returns one identifier and leaves one `accounts` and one `balances` row; eight goroutines at once do the same.
-5. `TestDepositCreditsTheWalletAndDebitsTheBank` (worker) — deposit `250000` NGN: wallet posted `250000`, available `250000`; settlement bank up by `250000`; two postings with `account_seq` 1 on the wallet and the expected `balance_after_minor`; the journal row has type `deposit`, the reference, both times, `actor_id` NULL and the correlation identifier from the context scope.
+5. `TestDepositCreditsTheWalletAndDebitsTheReceivable` (worker) — deposit `250000` NGN: wallet posted `250000`, available `250000`; provider receivable up by `250000`; two postings with `account_seq` 1 on the wallet and the expected `balance_after_minor`; the journal row has type `deposit`, the reference, both times, `actor_id` NULL and the correlation identifier from the context scope.
 6. `TestTransferMovesMoneyBetweenWallets` — after a deposit of `1000`, transfer `400`: balances `600` and `400`; sender `account_seq` 2 with `balance_after_minor` `600`; each touched `balances.version` rose by exactly one.
 7. `TestPostingTheSameReferenceTwicePostsOnce` — the second call returns the first `JournalID`; one journal row; balances unchanged.
 8. `TestSameReferencePostedConcurrentlyPostsOnce` — eight goroutines, one reference: all return one identifier; one journal. `TestSameReferenceWithOtherContentIsAnError` — after a deposit, the same reference with another amount, with another wallet, and with a third line: each fails with SQLSTATE `AL007` and posts nothing; the first call repeated exactly still answers with the first journal.
@@ -446,7 +447,7 @@ P1-1, P1-2 and P1-3 below, in that order.
 18. `TestAmountsUpToTheMaximumPostWithoutOverflow` — `MaxLineMinor` posts; one more is `ErrInvalidAmount`; with a balance row arranged just below the top of `bigint`, a further deposit fails with `22003` and changes nothing.
 19. `TestEffectiveTimeMayPrecedePostingTime` — a deposit effective `2026-12-31T23:59:59.999Z` posted `2027-01-01T00:00:00.001Z` stores both exactly; effective after posted is an error and posts nothing.
 20. `TestSequenceOrdersEntriesWithEqualTimestamps` — three transfers with one `At`: the sender's `account_seq` is 2, 3, 4 in commit order.
-21. `TestSettlementBankExistsForEverySupportedCurrency` — `Open` succeeds and the currencies it found equal `money.SupportedCurrencies()`.
+21. `TestProviderReceivableExistsForEverySupportedCurrency` — `Open` succeeds and the currencies it found equal `money.SupportedCurrencies()`.
 22. `BenchmarkPostTransfer` and `BenchmarkPostTransferParallel` (disjoint pairs; then every transfer sharing one account). Not gated. Paste the output into the pull request: it is the first measurement of the hot-row cost.
 
 **Steps**
@@ -625,7 +626,7 @@ What is left for P1 needs what P1 builds: the two checks marked above, the race 
 
 ## 6. Risks, named
 
-- **Hot rows.** Every deposit locks the currency's settlement account, so deposits in one currency run one at a time. Transfers between wallets do not touch it. P1-1's parallel benchmark gives the first number; P7 decides whether it matters. The known remedy, if it does, is several settlement sub-accounts chosen by hash, which changes no interface.
+- **Hot rows.** Every deposit locks the currency's provider receivable account, so deposits in one currency run one at a time. The receivable is where a deposit is booked until a settlement moves it to the bank account, which P5 adds (`DECISIONS.md` 5.8, D-33). Transfers between wallets do not touch it. P1-1's parallel benchmark gives the first number; P7 decides whether it matters. The known remedy, if it does, is several settlement sub-accounts chosen by hash, which changes no interface.
 - **Verification reads everything.** Three scans of `postings` per run. Fine at the size this project will reach; P7 measures and, if needed, verifies from a stored watermark.
 - **The application clock is trusted.** `posted_at` and `effective_at` come from the caller. Order is carried by `account_seq`, never by time, so skew between two API processes cannot reorder history.
 - **A second copy of the rules.** `balances` repeats an account's `normal_side` and `allow_negative` so that two constraints can be written. The foreign key and the identity trigger make the copies unable to differ.

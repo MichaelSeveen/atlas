@@ -4,7 +4,7 @@ What is settled about Atlas. This page outranks every other document in the repo
 
 A decision changes in a pull request of its own that edits this page and gives the reason. There are no decision records beside it: the seventeen written before 2026-12-25 are reachable under the tag `archive/process-v1`, and what still binds from them is restated here.
 
-Lines marked **D-nn** are the owner's answers of 2026-12-25. The others are rules carried over from the earlier records. A sentence that begins **Chosen by the plan** settles something the owner's answer and the PRD both left open. It binds like the rest, and it is the owner's to change.
+Lines marked **D-nn** are the owner's answers of 2026-12-25; D-25 to D-39 are the answers given that day for P4 to P7. The others are rules carried over from the earlier records. A sentence that begins **Chosen by the plan** settles something the owner's answer and the PRD both left open. It binds like the rest, and it is the owner's to change.
 
 ## 1. What Atlas is
 
@@ -28,13 +28,21 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25. The others are rule
 
 1. **D-02** The ledger comes first. The order is the plan's: R1 to R5, then P1 ledger, P2 wallets, P3 internal transfers, P4 payouts, P5 deposits and reconciliation, P6 operations, P7 proof. Customer onboarding, KYC and privacy wait until after P7; their operations stay in `openapi.planned.yaml`. When that work is planned, `customer-kyc-privacy-policy.json` is its starting point, and sections 4 to 7 of this page win where it assumes object storage, a third assurance level or a hash chain over audit records.
 2. **D-09** No feature-flag framework, table partitioning, message broker or cache is added until a measurement shows the need. The first measurement is a small load test right after P3: transfers between disjoint wallets, into one hot recipient and out of one hot sender, and a burst through the outbox. P7 repeats it at full size. **Chosen by the plan:** the first measurement is a set of Go benchmarks run by `task bench` against a PostgreSQL that flushes every commit, on the developer's machine and never in CI; P7 is where a separate process drives a running API over the network.
-3. **D-04** NATS and MinIO are removed. Each returns with its first caller, by a decision on this page.
+3. **D-04** NATS and MinIO are removed. Each returns with its first caller, by a decision on this page. **D-28** Object storage returns in P5, with its first caller: the simulator writes settlement files to an S3-compatible store in the local stack, and the import reads them from it as a stream. The contract keeps registering a file by `object_id`; no upload operation is added. NATS has no caller and stays out.
 4. **D-21** Transfers get a recipient-confirmation step and a description. Both are added to the contract first and built with P3: `POST /v1/recipient-resolutions` returns masked confirmation data and a short-lived recipient token; `createTransfer` names its recipient by that token and by nothing else; the transfer resource carries the description it was created with. **Chosen by the plan:** a recipient is named by wallet identifier, because Atlas has no alias. The confirmation shows the first character of each word of the owning organization's display name, and the wallet's currency. A token is good for ten minutes, only for the organization and the source wallet it was issued for, and is not used up by a transfer. Asking is a permission of its own, `transfer.resolve_recipient`, held by the roles that may send. A token that cannot be used is answered like any destination that cannot receive, with the one new error code `TRANSFER_DESTINATION_UNAVAILABLE`. The record of who asked about which wallet is kept for seven days after its token expired.
 5. **D-22** An administrator can be removed or demoted, through an approval. An organization always keeps at least one active member in each of the two administrator roles. The change is asked for by a `merchant_admin`, decided by a `merchant_security_admin` who is neither the one who asked nor the one it is about, needs the step-up the contract names for it, and is refused with 409 when it would leave either role empty. **Chosen by the plan** (R4-8): who may ask and who may decide is what the roles' permissions say, as for every other action, and no code names a role for it. Among the merchant roles only `merchant_security_admin` holds `approvals.decide`, so that role decides. A `merchant_security_admin` holds the permissions to ask as well and may ask, and then another one decides. An administrator may ask for their own removal. A removal is asked for with `POST /v1/approvals`; `DELETE` on an administrator still answers 409, with the code it has today. Nobody is made `merchant_security_admin` by any operation, as before.
 6. **D-24** The app gets no screen yet for accepting an invitation or for an administrator ending someone's session. The API does both, and `STATUS.md` says so.
 7. **D-15** API credentials and approvals are kept and rewritten to house shape.
 8. **D-19** The migration history is rewritten once, at the end of R4 and before the tag `v0.1.0`. After that tag a migration is never edited.
 9. A reserved action that no package has built is refused. Naming something in a document or a catalogue does not implement or authorize it.
+10. **D-31** P4 to P7 are planned to the line before P1 to P3 are built. Where a choice in them rests on a number nobody has measured yet, the package says so, names the measurement, and gives the change to make if the number comes out the other way.
+11. **D-32** A payout is not a transfer with another destination. 3.4 stands: `createTransfer` names a recipient token and nothing else. A payout to a bank account has operations of its own, at the paths the PRD names under `/v1/external-transfers`, added to the contract first, in P4. It names a saved beneficiary and a quote, both required. A beneficiary is a bank account; the contract's `atlas_wallet` beneficiary type is not built.
+12. **D-34** Settlement in P5 is the core and suspense: import, deposits, deterministic matching, recorded exceptions, the settlement journal, and unexplained money parked in a suspense account. Closing and reopening a batch, resolving an exception, and finance reports are not built, stay in `openapi.planned.yaml`, and `STATUS.md` says so.
+13. **D-35** A deposit names its wallet by a funding instruction: a synthetic reference a wallet's owner asks for and pays to. The PRD's two operations for it are added to the contract first, in P5. A line whose reference is unknown goes to suspense and credits no wallet.
+14. **D-36** Holding a transfer for an analyst's review waits for the rules engine, because nothing yet says what sends a transfer there. `risk_review` stays a reserved status.
+15. **D-37** A case has the contract's five states. The PRD's assignment operation and append-only text notes are added to the contract first, in P6. Attachments and the PRD's four waiting states are not built.
+16. **D-38** A statement is produced as PDF, CSV and JSON, which agree on every total and identifier, is stored in object storage with its SHA-256, and is downloaded through an authorized, short-lived download operation added to the contract first, in P6.
+17. **D-39** P6 also builds: a signed manifest of each day's audit records, with a command that detects a record changed, removed, reordered or substituted; the operations screens; a case opened by itself for a payout whose outcome has stayed unknown past a set age, with an audited action that asks the provider again; and closing a wallet, through the PRD's closure operation, added to the contract first.
 
 ## 4. Architecture
 
@@ -58,7 +66,9 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25. The others are rule
 5. **D-05** The ledger's rules live in the database: tables owned by a role nobody logs in as, written only through its functions, with constraints and triggers that make a posted journal and its postings immutable. No application role can insert, update or delete a ledger row. A correction is a new journal that names the one it corrects.
 6. **D-14** A ledger account has no tenant, name or wallet column. The ledger knows accounts; the wallet module knows what each is for. The ledger is the one exception to 6.9.
 7. **D-17** A wallet belongs to an organization, for customers and merchants alike. There is one static limit tier.
-8. No balance changes without a balanced journal or a hold. A provider timeout means the outcome is unknown until evidence ends it: an inquiry that returns a final answer, or a settlement file. Never a timer, never an operator's edit.
+8. **D-33** A provider is booked through clearing accounts, as the PRD's ledger model has it. A payout the provider accepted credits what Atlas owes the provider; a deposit debits what the provider owes Atlas; the settlement journal moves both to the bank account. No money movement with a provider posts straight to the bank account.
+9. **D-26** A payout carries a flat fee chosen by the band its amount falls in, per currency, as the providers Atlas imitates charge it: no percentage and no rounding. The fee is quoted before sending, is paid by the sender on top of the amount, and is posted to a fee revenue account in the journal that takes the money. A payout that fails takes no fee. **Chosen by the plan:** NGN 10.00 up to 5,000.00, 25.00 up to 50,000.00 and 50.00 above; USD 0.50 for any amount. The schedule is reference data with a start time, so a new schedule never changes an old quote.
+10. No balance changes without a balanced journal or a hold. A provider timeout means the outcome is unknown until evidence ends it: an inquiry that returns a final answer, or a settlement file. Never a timer, never an operator's edit.
 
 ## 6. Identity, sessions and authorization
 
@@ -82,6 +92,8 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25. The others are rule
 18. An API key is sent as `Authorization: AtlasKey <key-id>.<secret>`. The secret is 256 random bits, shown once, and stored as a SHA-256 verifier; a repeated request gets the metadata and never the secret. A key belongs to one environment and one tenant. It expires after 90 days unless asked otherwise, and after 365 at most. A rotated key's old secret works for ten more minutes. A revocation takes effect at once.
 19. Every privileged change and its audit record commit in one transaction. A refused command stores its refusal before it answers. A refused read is still refused when recording it fails, and the failure is logged.
 20. Audit records are confidential, are read under a permission of their own, and are never deleted. Ending a session that is already ended succeeds and is still audited.
+21. **D-29** A wallet is frozen at once by one workforce member who holds the permission, gives a reason and has a fresh step-up; it is unfrozen only through an approval, decided by a second person. Freezing gets an operation of its own in the contract. Unfreezing is a typed approval target and gets none.
+22. **D-30** A dispute about a transfer and a request to reverse one each get the operation the PRD names: `POST /v1/transfers/{id}/disputes` and `POST /v1/operations/transfers/{id}/reversal-requests`. Both are added to the contract first, in P6. A dispute opens a case and moves no money. A reversal request is decided by a second person and never forces a balance below zero.
 
 ## 7. HTTP and the web app
 
@@ -109,6 +121,8 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25. The others are rule
 4. A provider's outcome is never produced by editing the database.
 5. In P4 the worker asks the provider for outcomes; there is no inbound callback. If one is ever built, it is signed, checked for replay, and treated as a claim to verify, not as an outcome.
 6. No card number is accepted, stored, logged or shown, real or test. A payment screen uses a token the simulator made. Fixtures, logs and screenshots use values nobody could take for real ones.
+7. **D-25** A beneficiary's bank account number is encrypted before it is stored, with AES-256-GCM from Go's standard library, and is shown only as a mask of its last four digits. The keys come from the process's configuration as a numbered set; each stored value names the key that sealed it, so an old value stays readable after a new key takes over, and re-sealing under the newest key is a tested command. The number never reaches a log, an error, an event or an audit record. Only the worker's submission to the provider reads it back.
+8. **D-27** A new beneficiary can be paid 24 hours after it was saved, and not before.
 
 ## 10. Operations and release
 
@@ -126,8 +140,5 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25. The others are rule
 
 Each of these is the owner's, and nothing waits on it today. The plan names where it comes up.
 
-- How a bank account number is stored, the fee schedule and the cooling-off period for a new beneficiary (P4, K-1 to K-3).
-- How a settlement file reaches the server (P5, K-4).
-- How a wallet is restricted, and whether disputes and reversal requests get operations of their own (P6, K-5 and K-6).
 - Whether signing out also ends the session at the identity provider.
 - How an organization gains a `merchant_security_admin` after it was created. No operation gives that role, and an approval cannot (3.5). An organization cannot lose its last one, because the rule of 3.5 keeps the last holder, but one that wants a second has no way to get one yet.

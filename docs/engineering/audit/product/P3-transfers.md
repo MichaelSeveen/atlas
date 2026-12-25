@@ -49,12 +49,12 @@ Seven slices, one pull request each:
 | Item | Where it goes |
 |---|---|
 | ITR-001's alias flow | Atlas has no alias: a recipient is named by wallet identifier. An alias is a product decision nobody has made |
-| ITR-014's notification record | nothing would read it. P4 adds the first consumer and writes the record in this same transaction |
-| The transfer events of `EVENT_CATALOG.md` (`transfer.created.v1`, `transfer.completed.v1` and the rest) | nothing consumes them. P4 adds the first consumer and writes the event to the outbox in the transaction that changes the transfer; transfers made before then are not announced afterwards ([PLAN-PRODUCT](../PLAN-PRODUCT.md) §2, rule 10) |
-| ITR-020…023 review; RSK rules; count limits; limit tiers | P6 |
+| ITR-014's notification record | nothing would read it, and no package on the roadmap adds a reader: notifications are not planned ([PLAN-PRODUCT](../PLAN-PRODUCT.md) §10). It arrives with its first consumer, written in this same transaction |
+| The transfer events of `EVENT_CATALOG.md` (`transfer.created.v1`, `transfer.completed.v1` and the rest) | nothing consumes them, and P4 to P7 add no consumer. The package that adds the first one writes the event to the outbox in the transaction that changes the transfer; transfers made before then are not announced afterwards ([PLAN-PRODUCT](../PLAN-PRODUCT.md) §2, rule 10) |
+| ITR-020…023 review; RSK rules; count limits; limit tiers | not on the roadmap: review waits for the rules engine (D-36) |
 | ITR-031…034 reversal, disputes; ITR-042 workforce timeline | P6 |
-| `requestTransferCancellation` | P4, with the first state a transfer can be cancelled from |
-| `beneficiary` destinations, quotes, fees, `202` | P4 |
+| `requestTransferCancellation` | stays planned: a transfer has no state it can be cancelled from. A payout has its own cancellation (P4-4) |
+| `beneficiary` destinations, quotes, fees, `202` | never on a transfer. A payout to a bank account is a resource of its own, with its own operations, in [P4](P4-payouts.md) (D-32) |
 
 PRD "tests most agents will skip" for transfers: 1, 2, 3, 4, 12, 13 and 15 are named below. 5, 6 and 7 are written for aliases, which Atlas does not have. What they protect is covered by P3-0 tests 3 and 7 and P3-1 tests 6 and 8: a transfer goes to the wallet a token names and never to a piece of text, the token goes stale, the source cannot be its own recipient, and the server checks the destination again when the money moves. 8 needs review; 9 needs notifications; 10, 11, 14 and 16 need reversal, workforce lookup and disputes (P6).
 
@@ -62,7 +62,7 @@ PRD "tests most agents will skip" for transfers: 1, 2, 3, 4, 12, 13 and 15 are n
 
 ## 2. Decisions this package relies on
 
-**A transfer is complete or absent.** The row is inserted in the transaction that posts the journal. The API answers `status: "completed"`, `version: 1`, and `updated_at` and `completed_at` equal to `created_at`; none of those is a column. P4 adds the state machine with an expand migration when the first asynchronous state exists.
+**A transfer is complete or absent.** The row is inserted in the transaction that posts the journal. The API answers `status: "completed"`, `version: 1`, and `updated_at` and `completed_at` equal to `created_at`; none of those is a column. No later package gives a transfer an asynchronous state: a payout is another resource (D-32). P6-3 adds the two columns that record a reversal, and from then on the status is `reversal_pending` or `reversed` when they say so.
 
 **A refused request creates no transfer.** Its record is the audit entry and the response stored under its idempotency key.
 
@@ -1007,7 +1007,7 @@ func (a *API) createTransfer(w http.ResponseWriter, r *http.Request, actor ident
   func (s *Service) List(ctx context.Context, db pg.DB, actor identity.Actor, q List) ([]Transfer, error)
   ```
 
-  It requires `identity.TransferRead` on `identity.Resource{Type: "transfer", Tenant: actor.TenantID}`. Two query constants, with and without the reference, each `WHERE owner_id = $1 AND transfer_id < $2 … ORDER BY transfer_id DESC LIMIT $3`. A zero `Before` is sent as the largest identifier (sixteen `0xff` bytes), so there is one query shape.
+  It requires `identity.TransferRead` on the actor's organization, `identity.Resource{Type: "organization", ID: actor.TenantID.Bytes(), Tenant: actor.TenantID}`, as `wallet.List` does (P2-1). Two query constants, with and without the reference, each `WHERE owner_id = $1 AND transfer_id < $2 … ORDER BY transfer_id DESC LIMIT $3`. A zero `Before` is sent as the largest identifier (sixteen `0xff` bytes), so there is one query shape.
 
 **Tests first**
 
@@ -1198,7 +1198,7 @@ History is read from the postings. Each posting carries the wallet account's own
 - `docs/runbooks/LEDGER_VARIANCE.md`: add the two conditions that need a person: `variances` above zero, and `last_run` older than three intervals.
 - `deploy/local/dev.env`: the variable, set to `1m` for development.
 
-The local stack has no rule engine, so no alert rule is written here. P7 decides whether to add one; the conditions are already written down.
+The local stack has no rule engine, so no alert rule is written here. No later package adds one (`DECISIONS.md` 10.9); the conditions are already written down, and P7 adds the gauges they read.
 
 Verification runs under the worker role's statement timeout. If a run ever approaches it, the answer is incremental verification (P7), not a longer timeout.
 

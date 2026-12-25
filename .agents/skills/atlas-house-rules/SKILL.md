@@ -20,7 +20,7 @@ Different agents and people will work here. These rules are what make their outp
 | anything under `apps/web` | [references/frontend.md](references/frontend.md) |
 | a work package, commit or pull request | [references/workflow.md](references/workflow.md) |
 
-Order of authority when two sources disagree: `AGENTS.md` → this skill → `clean-go` / `clean-typescript` / `tdd` / `vercel-react-best-practices` → habit. A work package may narrow a rule for its own scope by saying so explicitly; it may not contradict one silently.
+Order of authority when two sources disagree: `AGENTS.md` → this skill → `clean-go` / `clean-typescript` / `tdd` → habit. A work package may narrow a rule for its own scope by saying so explicitly; it may not contradict one silently.
 
 ## The twelve rules that decide most questions
 

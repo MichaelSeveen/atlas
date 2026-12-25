@@ -1,6 +1,6 @@
 # Frontend house rules
 
-Target: React 19, TypeScript 7 strict, Bun as package manager, bundler, test runner and server. Base style: `.agents/skills/clean-typescript/SKILL.md` and `.agents/skills/vercel-react-best-practices/SKILL.md`. Where this file is more specific, this file wins.
+Target: React 19, TypeScript 7 strict, Bun as package manager, bundler, test runner and server. Base style: `.agents/skills/clean-typescript/SKILL.md`. Where this file is more specific, this file wins.
 
 The browser is an untrusted client. It renders what the API returns and asks the API to do things. It enforces nothing: every permission check in the UI is presentation, and the server decides.
 

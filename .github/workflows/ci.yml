@@ -1,9 +1,9 @@
 # .github/workflows/ci.yml
 name: ci
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches-ignore: ['dependabot/**']   # Dependabot's branches are tested as pull requests, below
+  pull_request:
 permissions:
   contents: read
 concurrency:

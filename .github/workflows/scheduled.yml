@@ -4,8 +4,8 @@ on:
   schedule:
     - cron: '17 4 * * 1'          # Mondays 04:17 UTC
   workflow_dispatch:
-  pull_request:
-    paths: ['.github/workflows/scheduled.yml']   # a change to this file is proven before it merges
+  push:
+    paths: ['.github/workflows/scheduled.yml']   # a change to this file is proven on the push that makes it
 permissions:
   contents: read
 
@@ -65,7 +65,7 @@ jobs:
 
   report:
     needs: [vuln, images, drill, fuzz]
-    if: always() && github.event_name != 'pull_request'   # a pull request shows its own result; it opens no issue
+    if: always() && github.event_name != 'push'   # a push shows its own result; it opens no issue
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

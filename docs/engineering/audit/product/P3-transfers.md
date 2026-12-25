@@ -9,7 +9,7 @@ Seven slices, one pull request each:
 | Slice | Delivers | Operations |
 |---|---|---|
 | **P3-0** Confirm the recipient | the module; a masked look at who owns a wallet; the token a transfer names its recipient by | `resolveRecipient` |
-| **P3-1** Create and read a transfer | the use case, its limits, step-up for large amounts | `createTransfer`, `getTransfer` |
+| **P3-1** Create and read a transfer | the use case, its limits, the daily total of a wallet (which P4-4 widens to payouts), step-up for large amounts | `createTransfer`, `getTransfer` |
 | **P3-2** List transfers | keyset pages | `listTransfers` |
 | **P3-3** Wallet history | every posting on a wallet, in exact order | `listWalletTransactions` |
 | **P3-4** Scheduled verification | the worker re-proves the books on an interval | none |
@@ -35,11 +35,11 @@ Seven slices, one pull request each:
 | ITR-015 a completed transfer has exactly one journal | `journal_id NOT NULL UNIQUE` | P3-1 test 1 |
 | ITR-030 cancellation only before posting, if such a state exists | no such state exists: the operation is not implemented | — |
 | ITR-040, 041 customer timeline from durable records | history is read from the postings themselves | P3-3 |
-| LIM-001 amount limits by scope | per transfer; per wallet per 24 hours | P3-1 tests 11, 12 |
+| LIM-001 amount limits by scope | per transfer; per wallet per 24 hours, for everything that leaves it (D-41) | P3-1 tests 11, 12 |
 | LIM-002 UTC rolling window | the 24 hours before the application clock's now | P3-1 test 12 |
-| LIM-003 when capacity is consumed | when the transfer completes; nothing releases it in P3 | P3-1 test 12 |
+| LIM-003 when capacity is consumed or released | consumed when the transfer completes; released when it is reversed, which nothing can do before P6-3 | P3-1 test 12 |
 | LIM-004 two commands cannot both pass a limit meant for one | the sum is read after the posting, which holds the balance row of the source wallet's account until the transaction ends | P3-1 test 13 |
-| LIM-005 counters can be rebuilt | there is no counter: the sum is read from the transfers | — |
+| LIM-005 counters can be rebuilt | there is no counter: the sum is read from the transfers, through one view | P3-1 test 29 |
 | LIM-006, RSK-004 no retroactive change; policy version stored | `policy_version` on every transfer | P3-1 test 1 |
 | RSK-010 decision inside the command, on a consistent view | same transaction, under the lock | P3-1 test 13 |
 | RSK-013 decision idempotent | a repeat returns the stored response; nothing is decided twice | P3-1 test 19 |
@@ -49,7 +49,7 @@ Seven slices, one pull request each:
 | Item | Where it goes |
 |---|---|
 | ITR-001's alias flow | Atlas has no alias: a recipient is named by wallet identifier. An alias is a product decision nobody has made |
-| ITR-014's notification record | nothing would read it, and no package on the roadmap adds a reader: notifications are not planned ([PLAN-PRODUCT](../PLAN-PRODUCT.md) §10). It arrives with its first consumer, written in this same transaction |
+| ITR-014's notification record | nothing would read it. Atlas sends one kind of notice, the one about a new bank account (D-40), and [P4-8](P4-payouts.md) builds it; a notice of a transfer is not planned. It arrives with its first reader, written in this same transaction |
 | The transfer events of `EVENT_CATALOG.md` (`transfer.created.v1`, `transfer.completed.v1` and the rest) | nothing consumes them, and P4 to P7 add no consumer. The package that adds the first one writes the event to the outbox in the transaction that changes the transfer; transfers made before then are not announced afterwards ([PLAN-PRODUCT](../PLAN-PRODUCT.md) §2, rule 10) |
 | ITR-020…023 review; RSK rules; count limits; limit tiers | not on the roadmap: review waits for the rules engine (D-36) |
 | ITR-031…034 reversal, disputes; ITR-042 workforce timeline | P6 |
@@ -70,7 +70,11 @@ PRD "tests most agents will skip" for transfers: 1, 2, 3, 4, 12, 13 and 15 are n
 
 **A large transfer is a different permission.** `transfer.create` has no extra condition. `transfer.create_large` needs a step-up for that permission in the last five minutes. The use case picks the permission from the amount, so the authorizer stays a table of rules and the audit trail says which one was used.
 
-**Limits are code.** `policy.go` holds the numbers and one version constant. A change to a number is a change to the version, reviewed like any other code. Every transfer records the version that allowed it.
+**Limits are code.** `internal/transfer/policy.go` holds the numbers of a transfer and one version constant; `internal/wallet/limit.go` holds the daily total of a wallet. A change to a number in either is a change to the version, reviewed like any other code. Every transfer records the version that allowed it.
+
+**The daily total belongs to the wallet, not to transfers (D-41).** A wallet has one total for everything that leaves it in 24 hours, transfers and payouts together. In P3 only transfers leave a wallet. So that P4 adds payouts and changes nothing here, the total is a sum over one view, `atlas_wallet.outgoing`, which lists what left each wallet and when. P3-1 creates it over the transfers; P4-4 replaces it with the same view over transfers and payouts. The function that sums it, its caller here and its number do not change then. Neither module reads the other's tables or imports the other: both ask the wallet module. A payout has a lower daily total of its own inside this one, which is P4's.
+
+**What counts towards the daily total.** A transfer counts from the moment it completes. The PRD says that a reversal gives the capacity back, exactly once (`PHASE-05`, second test of "tests most agents will skip"): P6-3 builds reversal, and in the same migration takes reversed transfers out of the view. Exactly once needs no further care, because nothing is counted up or down: a total that is read cannot be corrected twice.
 
 **The sender learns one thing about a destination that cannot be used.** Unknown wallet, wrong currency, frozen, closed: `TRANSFER_DESTINATION_UNAVAILABLE`. About their own wallet they are told the truth.
 
@@ -498,7 +502,8 @@ The answer is `201` without a `Location`, as the contract's quote is: a resoluti
 | `db/migrations/NNNN_identity_transfer_permissions.sql` | `transfer.create`, `transfer.create_large` for `customer_self`, `merchant_operator`, `merchant_admin`; `transfer.read` for those and `merchant_viewer` |
 | `internal/transfer/transfer.go` | exists since P3-0 and is shown whole below, as this slice leaves it: it gains `ID`, three errors, `Transfer`, the ledger in `Service` and `New`, and `Create` |
 | `internal/transfer/recipient.go` | exists since P3-0; gains `recipient`, below |
-| `internal/transfer/policy.go` | limits |
+| `internal/transfer/policy.go` | the limits of a transfer |
+| `internal/wallet/limit.go` | the daily total of a wallet |
 | `internal/transfer/text.go` | `clean` |
 | `internal/transfer/read.go` | `Get`, the row reader |
 | `cmd/api/internal/server/transfers.go` | wire types, two handlers |
@@ -543,7 +548,8 @@ CREATE INDEX transfers_owner_id_transfer_id_idx
     ON atlas_transfer.transfers (owner_id, transfer_id);
 CREATE INDEX transfers_owner_id_client_reference_transfer_id_idx
     ON atlas_transfer.transfers (owner_id, client_reference, transfer_id);
--- What a wallet has sent since a moment, answered from the index alone.
+-- What a wallet has sent since a moment, answered from the index alone, for
+-- the view below.
 CREATE INDEX transfers_source_wallet_id_created_at_idx
     ON atlas_transfer.transfers (source_wallet_id, created_at) INCLUDE (amount_minor);
 CREATE INDEX transfers_destination_wallet_id_idx
@@ -551,7 +557,19 @@ CREATE INDEX transfers_destination_wallet_id_idx
 
 GRANT SELECT, INSERT ON atlas_transfer.transfers TO atlas_api;
 GRANT SELECT ON atlas_transfer.transfers TO atlas_worker, atlas_reporting_read;
+
+-- What left each wallet, and when: the rows the daily total of a wallet is the
+-- sum of. A module that adds a way for money to leave a wallet replaces this
+-- view with one that lists its rows too, in the migration that creates them.
+-- security_invoker: the reader needs its own right to every table underneath.
+CREATE VIEW atlas_wallet.outgoing WITH (security_invoker = true) AS
+SELECT source_wallet_id AS wallet_id, amount_minor, created_at
+FROM atlas_transfer.transfers;
+
+GRANT SELECT ON atlas_wallet.outgoing TO atlas_api;
 ```
+
+The view is an ordinary one: it stores nothing, so it needs no line in `DECISIONS.md` (S-8 asks for one only for a materialised view), and it cannot be behind. Its columns are the contract between the modules: a later `CREATE OR REPLACE VIEW` must give the same three, with the same names, types and order, and must repeat `WITH (security_invoker = true)`.
 
 Wallets and journals are never deleted, so the foreign keys can never block anything; they exist so that a transfer cannot name a wallet or a journal that is not there.
 
@@ -561,17 +579,17 @@ Wallets and journals are never deleted, so the foreign keys can never block anyt
 // limits is what one currency allows, in minor units.
 type limits struct {
 	perTransfer int64 // the most one transfer may move
-	daily       int64 // the most one wallet may send in any 24 hours
 	stepUpFrom  int64 // from this amount the sender must have stepped up
 }
 
-// policyVersion names the numbers below and is stored on every transfer.
-// Change it whenever a number changes.
+// policyVersion names the numbers below and the wallet's daily total
+// (internal/wallet/limit.go), and is stored on every transfer. Raise it
+// whenever a number in either place changes.
 const policyVersion = 1
 
 var policy = map[string]limits{
-	"NGN": {perTransfer: 500_000_000, daily: 2_000_000_000, stepUpFrom: 50_000_000}, // ₦5m, ₦20m, ₦500k
-	"USD": {perTransfer: 500_000, daily: 2_000_000, stepUpFrom: 50_000},             // $5k, $20k, $500
+	"NGN": {perTransfer: 500_000_000, stepUpFrom: 50_000_000}, // ₦5m, ₦500k
+	"USD": {perTransfer: 500_000, stepUpFrom: 50_000},         // $5k, $500
 }
 
 // permissionFor returns the permission a transfer of amount needs. A currency
@@ -583,33 +601,52 @@ func permissionFor(amount money.Amount) identity.Permission {
 	return identity.TransferCreate
 }
 
-const sentSince = `
-	SELECT COALESCE(sum(amount_minor), 0)::bigint
-	FROM atlas_transfer.transfers
-	WHERE source_wallet_id = $1 AND created_at > $2`
-
 // tooLarge reports whether amount is more than one transfer may move.
 func tooLarge(amount money.Amount) bool {
 	return amount.MinorUnits() > policy[amount.Currency().Code()].perTransfer
 }
+```
 
-// withinDailyLimit reports whether a transfer of amount leaves the wallet
-// inside what it may send in 24 hours. Call it after the posting. The posting
-// holds the balance row of the wallet's account until the transaction ends,
-// so no other transfer from the wallet is between its own posting and its
-// commit, and two transfers cannot both read the same total.
-func withinDailyLimit(ctx context.Context, tx pgx.Tx, source wallet.ID, amount money.Amount, at time.Time) (bool, error) {
+```go
+// file: internal/wallet/limit.go
+
+package wallet
+
+// dailyTotal is the most that may leave one wallet in any 24 hours, in minor
+// units, by every way out together. Every module that moves money out of a
+// wallet stores a policy version with what it moved: whoever changes a number
+// here raises all of them.
+var dailyTotal = map[string]int64{
+	"NGN": 2_000_000_000, // ₦20m
+	"USD": 2_000_000,     // $20k
+}
+
+const sentSince = `
+	SELECT COALESCE(sum(amount_minor), 0)::bigint
+	FROM atlas_wallet.outgoing
+	WHERE wallet_id = $1 AND created_at > $2`
+
+// WithinDailyTotal reports whether amount may still leave the wallet at the
+// moment at, on top of what left it in the 24 hours before. A currency with no
+// number may send nothing.
+//
+// Call it after the ledger has moved or reserved the money, and before the row
+// that records it is inserted. The ledger holds the balance row of the wallet's
+// account from then until the transaction ends, so nothing else that leaves the
+// wallet is between its own ledger call and its commit, and two of them cannot
+// both read the same total.
+func WithinDailyTotal(ctx context.Context, tx pgx.Tx, source ID, amount money.Amount, at time.Time) (bool, error) {
 	var sent int64
 	if err := tx.QueryRow(ctx, sentSince, source, at.Add(-24*time.Hour)).Scan(&sent); err != nil {
-		return false, fmt.Errorf("sum recent transfers: %w", err)
+		return false, fmt.Errorf("sum what left the wallet: %w", err)
 	}
-	return sent <= policy[amount.Currency().Code()].daily-amount.MinorUnits(), nil
+	return sent <= dailyTotal[amount.Currency().Code()]-amount.MinorUnits(), nil
 }
 ```
 
-**A wallet has no lock of its own.** What keeps two transfers from one wallet apart is the row the ledger locks anyway: the posting takes the balance row of the source account and holds it until the transaction ends. So the daily total is read after the posting, and a transfer that is over it is refused then; the refusal ends the transaction's work, and the posting goes with it (`http.md` §5; test 13 and test 28). The limit on one transfer needs no read and is checked before anything is written. A transfer that is over the daily limit and is also more than the wallet holds is refused for the funds, because the ledger looks first.
+**A wallet has no lock of its own.** What keeps two transfers from one wallet apart is the row the ledger locks anyway: the posting takes the balance row of the source account and holds it until the transaction ends. A payout's reservation (P4-1) takes the same row first, which is what will keep a transfer and a payout apart too. The order, in both, is: the ledger's row, then the total, then the row that will count. So the daily total is read after the posting, and a transfer that is over it is refused then; the refusal ends the transaction's work, and the posting goes with it (`http.md` §5; test 13 and test 28). The limit on one transfer needs no read and is checked before anything is written. A transfer that is over the daily limit and is also more than the wallet holds is refused for the funds, because the ledger looks first.
 
-This was run on PostgreSQL 18.4 as `atlas_api`, under the role's own limits: twenty transfers of 100 at once from one wallet, with a daily limit of 1,000. Ten committed, the wallet had sent exactly 1,000, and the ten that were refused left no journal.
+This was run on PostgreSQL 18.4 as `atlas_api`, under the role's own limits: twenty transfers of 100 at once from one wallet, with a daily limit of 1,000. Ten committed, the wallet had sent exactly 1,000, and the ten that were refused left no journal. With the total read through the view, transfers and payouts together were raced on PostgreSQL 18.7; [P4](P4-payouts.md) §2 says what was run.
 
 Two other ways of holding a wallet were tried and are not used. The wallet's own row cannot be locked by the API role: PostgreSQL gives `FOR NO KEY UPDATE`, and `FOR KEY SHARE` too, only to a role that may update the table (`42501`), and no role may update a wallet. An advisory lock named for the wallet works, but its queue is one wait: `lock_timeout` covers the whole of it. With the role's 250 ms, of twenty transactions that each held the lock for 15 ms, four ended in a lock timeout, and at 25 ms ten did. A row lock is handed over at each commit and the limit starts again for each wait: the same twenty waited up to a second for the balance row and none timed out. Do not add either.
 
@@ -678,7 +715,7 @@ type Create struct {
 // Create moves money between two wallets of one currency. When it returns
 // without an error the money has moved. When it returns an error the
 // transaction must end without committing, as the caller's does: the daily
-// limit is checked after the posting, so a refusal can follow a posting.
+// total is checked after the posting, so a refusal can follow a posting.
 func (s *Service) Create(ctx context.Context, tx pgx.Tx, actor identity.Actor, cmd Create) (Transfer, error) {
 	perm := permissionFor(cmd.Amount)
 	src, err := wallet.Find(ctx, tx, cmd.Source)
@@ -726,9 +763,9 @@ func (s *Service) Create(ctx context.Context, tx pgx.Tx, actor identity.Actor, c
 	if err != nil {
 		return Transfer{}, err
 	}
-	// The posting now holds the source account's balance row, so no other
-	// transfer from this wallet can post until this transaction ends.
-	within, err := withinDailyLimit(ctx, tx, src.ID, cmd.Amount, at)
+	// The posting now holds the source account's balance row, so nothing else
+	// can leave this wallet until this transaction ends.
+	within, err := wallet.WithinDailyTotal(ctx, tx, src.ID, cmd.Amount, at)
 	if err != nil {
 		return Transfer{}, err
 	}
@@ -926,7 +963,7 @@ func (a *API) createTransfer(w http.ResponseWriter, r *http.Request, actor ident
 - `cmd/api/internal/server/errors.go`, one line each: `ledger.ErrInsufficientFunds` → 422 `INSUFFICIENT_AVAILABLE_BALANCE`; `ledger.ErrInvalidAmount` → 422 `VALIDATION_FAILED` (the handler refuses it first, naming the member; the line is for any other caller); `transfer.ErrLimitExceeded` → 422 `TRANSACTION_LIMIT_EXCEEDED`; `transfer.ErrSourceNotActive` → 423 `WALLET_FROZEN`. None is retryable.
 - `routes.go`: two lines, both `a.session`. `server.New` calls `ledger.Open` and passes the ledger to `transfer.New`. The tests of P3-0 that build the service pass it too.
 - `.agents/skills/atlas-house-rules/references/http.md` §5: replace the illustrative transfer handler with the file above and take *(illustrative)* out of the block's header, so the template and the code agree.
-- `db/db_test.go` `TestRolePrivileges`: `atlas_api` holds `SELECT` and `INSERT` on `atlas_transfer.transfers`; `atlas_worker` and `atlas_reporting_read` hold `SELECT`; no role may `UPDATE` or `DELETE` a transfer.
+- `db/db_test.go` `TestRolePrivileges`: `atlas_api` holds `SELECT` and `INSERT` on `atlas_transfer.transfers`; `atlas_worker` and `atlas_reporting_read` hold `SELECT`; no role may `UPDATE` or `DELETE` a transfer. `atlas_api` alone holds `SELECT` on the view `atlas_wallet.outgoing`, and no role holds anything else on it.
 
 **Tests first**
 
@@ -948,8 +985,9 @@ func (a *API) createTransfer(w http.ResponseWriter, r *http.Request, actor ident
 14. `TestConcurrentTransfersCannotSpendTheSameMoney` — balance `100`, twenty concurrent transfers of `10` to twenty wallets: exactly ten succeed, ten are `ledger.ErrInsufficientFunds`, the balance is `0`, and there are ten transfer rows.
 15. `TestDescriptionIsCleaned` — table of input and stored value: a newline and a tab become single spaces; an escape character and a right-to-left override each become a space; leading, trailing and repeated spaces collapse; `<script>alert(1)</script>` and `=HYPERLINK("x")` are stored unchanged; an emoji joined with U+200D is unchanged.
 16. `TestRandomTransfersMatchModelProperty` (`rapid`) — one database for the whole property and, for each case, four fresh wallets in one currency (`testing.md` §5); random transfers including ones that must fail: after each, the result and every balance equal a model kept in the test; at the end `ledger.Verify` reports nothing and the wallets' total equals what was deposited.
-17. `TestEverySupportedCurrencyHasLimits`.
+17. `TestEverySupportedCurrencyHasLimits` — here and in `internal/wallet`, for each module's own numbers. `TestTransferLimitsAreTheirVersion` (here) and `TestDailyTotalIsPinned` (`internal/wallet`) — the numbers equal a table of literals written in the test, the first with version 1 beside them. The message of each says what to do when it fails on purpose: raise `policyVersion` in every module that stores one, then change the table.
 28. `TestATransferOverTheDailyLimitLeavesNoPosting` — the wallet has sent `2000000000` today and holds enough. Inside `pg.InTx`, `Create` for `1` returns `ErrLimitExceeded`; afterwards there is no journal for it, both balances are what they were, and there is no transfer row. `TestFundsAreLookedAtBeforeTheDailyLimit` — the same wallet holding `0`: `ledger.ErrInsufficientFunds`.
+29. `TestTheDailyTotalIsTheSumOfTheTransfers` — two wallets of one organization, with transfers from each to the other at different times: for each wallet, the view's rows are exactly its own outgoing transfers, with their amounts and times, and what it received is not among them. `TestTheOutgoingViewUsesItsReadersRights` — the view's options hold `security_invoker=true`; `atlas_worker` reading the view gets `42501`.
 
 `cmd/api/internal/server` (through `apitest`):
 
@@ -970,13 +1008,13 @@ func (a *API) createTransfer(w http.ResponseWriter, r *http.Request, actor ident
 
 1. Contract and generated types.
 2. Identity permissions and the step-up action.
-3. Migration; `internal/transfer` with tests 1–17 and 28, in order.
+3. Migration; `internal/wallet/limit.go`; `internal/transfer` with tests 1–17, 28 and 29, in order.
 4. Handlers and error mappings with tests 18–26. Run the concurrency tests twenty times: `task test:db:repeat PKG=./internal/transfer RUN=Concurrent` and `task test:db:repeat PKG=./cmd/api/internal/server RUN=Concurrently`. A plain `go test -count=20` skips every database test and reports success.
 5. The benchmark and the query plan.
 
 **Accept** `task check`; `task test:db`; the two `task test:db:repeat` runs of step 4; `task db:drill`; by hand on `task up`: sign in as the seeded merchant and take its NGN wallet's identifier from `GET /v1/wallets`; sign in as the seeded customer, resolve that wallet, send NGN 1,000.00 (`"amount_minor": "100000"`) to the token with `curl`, and read both balances.
 
-**Do not** add a status or version column, a cancel operation, an outbox message, a fee, a hold, a counter table, a `wallet_id` in the request's destination, a way to send without a token, a used-once mark on a token, or a retry inside the use case. Do not catch `ledger.ErrInsufficientFunds` to check the balance first: the ledger is the only judge of funds.
+**Do not** add a status or version column, a cancel operation, an outbox message, a fee, a hold, a counter table, a second sum of transfers beside `wallet.WithinDailyTotal`, a `wallet_id` in the request's destination, a way to send without a token, a used-once mark on a token, or a retry inside the use case. Do not catch `ledger.ErrInsufficientFunds` to check the balance first: the ledger is the only judge of funds.
 
 **Commit** `transfer: atomic wallet-to-wallet transfers with limits and step-up`
 
@@ -1200,7 +1238,7 @@ History is read from the postings. Each posting carries the wallet account's own
 
 The local stack has no rule engine, so no alert rule is written here. No later package adds one (`DECISIONS.md` 10.9); the conditions are already written down, and P7 adds the gauges they read.
 
-Verification runs under the worker role's statement timeout. If a run ever approaches it, the answer is incremental verification (P7), not a longer timeout.
+Verification runs under the worker role's statement timeout. If a run ever approaches it, the answer is verification in pieces (P7-3, D-44), not a longer timeout.
 
 **Tests first** (in `cmd/worker`; the loop takes its ticks from a channel the test owns)
 
@@ -1747,7 +1785,8 @@ If a number seems to call for one of the four, stop: write the number and the re
 - **Whoever holds a wallet identifier can ask whose it is, and is told initials.** That is the confirmation ITR-002 asks for, and it is all it tells: the first character of each word of the owner's name, the number of words, the wallet's currency, and that the wallet can receive. Identifiers carry 74 random bits and cannot be guessed. Every question is authorized, is audited under the asker's identity, and leaves a row that names the wallet asked about for seven days after it expired. An owner who wants less shown changes `mask`, and nothing else.
 - **A recipient token is not used up.** For ten minutes it sends any number of transfers from the wallet it was issued for to the wallet it names. Each of them is a request of its own, with its own key, its own limit check and its own audit entry. What stops one click from becoming two transfers is the idempotency key, not the token.
 - **A signed-in person can send requests as fast as the server answers.** Session routes have no rate limit (`http.md` H-12). What a session can move is bounded by the amount limits and what it tries is audited, but nothing slows it down. Limits on the number of transfers and velocity rules arrive in P6 (LIM, RSK). If P7's load test shows that one session can slow the others, the remedy is the limiter the credential routes already use, keyed by principal, in front of `a.command`; `createTransfer` regains its `429` in that change.
-- **The daily total is read on every transfer.** It is one index-only range scan per transfer, proportional to what the wallet sent in 24 hours. P3-1 records the plan at 10,000 rows. If P7 finds a sender for whom this matters, the remedy is an hourly bucket table maintained in the same transaction.
+- **The daily total is read on every transfer.** It is one index-only range scan per transfer, proportional to what the wallet sent in 24 hours, and from P4-4 a second one over its payouts. P3-1 records the plan at 10,000 rows. If P7 finds a sender for whom this matters, the remedy is an hourly bucket table maintained in the same transaction.
+- **The view is replaced whole by each migration that touches it.** P4-4 and P6-3 each write `CREATE OR REPLACE VIEW atlas_wallet.outgoing`; the one that runs last decides what counts. A migration that forgets an arm would quietly raise the limit. The tests of the earlier packages are what stop it: they stay in the suite, and each asserts that its own rows count.
 - **A busy wallet is one row.** Every transfer into or out of a wallet updates that wallet's balance row, so transfers that share a wallet run one at a time. That is the cost of a balance that is always exact, and for the sender it is also what makes the daily limit hold. Each waits at most 250 ms for whoever holds the row, and two seconds in all; past either it is answered with a 503 the client repeats under the same key. P1's benchmark and P3-6 measure it; P7 decides whether a merchant needs sub-accounts.
 - **An idempotency key is kept for 24 hours** (`idempotency.Retention`, R2-7). The form's "it cannot be sent twice" does not depend on that number or on the page's clock: a repeat is accepted only in the session that sent the transfer, and no session lasts longer than 12 hours (R4-1 has the test that holds the two numbers apart). An API client that repeats a request with the same key more than 24 hours later makes a new transfer.
 - **An unknown outcome does not survive the page, and cannot be repeated after the session has changed.** The attempt is kept in the page's memory, because nothing about it may be stored in the browser (F-2). It survives the page being rendered again and a switch of organization and back. It does not survive the page: a reload, a closed tab, or a step-up started in this tab, which leaves the page as a reload does. The browser asks before each of those, but a person can say yes, and some mobile browsers do not ask at all. The form the person returns to is then empty, with no warning, and whether the transfer went through is read from the organization's transfers and the wallet's history, which are the record. A second tab knows nothing of the first one's transfer and warns of nothing. When the session ends under a page that stays open, the signed-out page says that a transfer was not confirmed, and that sentence is all that is left of it; it stays on that page for whoever sits down next, which is why it names no amount and no recipient. The page keeps one more thing, in memory: whose transfer it was. If that person is signed in again on the same page, the form repeats the sentence and waits for **I have checked** before it sends anything; for anyone else the note is dropped unseen. Once the session has changed under a page that stays open (a new sign-in or a step-up in another tab, a switch of organization in either) the transfer can only be looked up, not repeated: that is the price of letting the API, and not the page, decide which session a repeat belongs to. A warning that outlives the page would need the server to keep each person's unanswered attempts, or to refuse a second transfer with the same `client_reference` for an organization. The reference is a label today (P3-1), and making it unique is a contract decision for the owner; neither is built.

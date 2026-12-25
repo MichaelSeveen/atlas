@@ -78,9 +78,11 @@ What is fixed, and where the owner fixed it:
 
 - **A payout is not a transfer** (D-32). It has operations of its own under `/v1/external-transfers`, names a saved beneficiary and a quote, and is answered `202` with a resource that already exists.
 - **The money is booked through the provider's clearing account** (D-33): a payout the provider accepted credits what Atlas owes the provider, and the fee credits fee revenue.
-- **The fee is flat by band** (D-26), quoted first and fixed for five minutes, paid on top, and not taken when the payout fails.
+- **The fee is flat by band** (D-26, with the amounts of D-47), quoted first and fixed for five minutes, paid on top, and not taken when the payout fails.
 - **A bank account number is sealed** (D-25) so that the API can store one and cannot read one back; only the worker opens it, to send it to the provider. It is shown as its last four digits and reaches no log, error, event or audit record.
-- **A new beneficiary waits 24 hours** (D-27). Saving one, and every payout, needs a fresh step-up.
+- **A new beneficiary waits 24 hours** (D-27), and the organization is told when one is saved (D-40). Saving one, and every payout, needs a fresh step-up.
+- **One daily total for everything that leaves a wallet,** with a lower one for payouts inside it (D-41).
+- **After a restore, no payout is created** until two people have compared the lost interval with the provider's evidence (D-43).
 - **Only evidence ends an unknown outcome** (`DECISIONS.md` 5.10, 9.4): an inquiry's final answer, or a settlement file (P5). The worker asks the provider; there is no callback (9.5). A hold cannot expire while its payout is submitted or unknown, and a late success still takes the money.
 - **The simulator is a process of its own** with its own schema, and the amount chooses the scenario, so every failure is a test that can be run again.
 
@@ -89,9 +91,9 @@ What is fixed, and where the owner fixed it:
 **Goal** Money that arrives is credited from evidence, every provider line is matched to a ledger entry, and every unknown outcome is closed by a file, not by hope. [P5-settlement.md](product/P5-settlement.md) is the plan.
 
 - **Scope is the core and suspense** (D-34): import, deposits, exact matching, stored exceptions, the settlement journal, and unexplained money in a suspense account. Closing a batch, resolving an exception and finance reports are not built.
-- **Object storage returns** with its first caller (D-04, D-28): the simulator writes files to an S3-compatible store and the import reads them as a stream. The store is Garage, because MinIO was archived by its publisher in April 2026; its image and the three AWS SDK modules are downloads the owner approves when P5-0 starts.
+- **Object storage returns** with its first caller (D-04, D-28): the simulator writes files to an S3-compatible store and the import reads them as a stream. The store is Garage, because MinIO was archived by its publisher in April 2026; its image and the AWS SDK modules are downloads the owner approved (D-50).
 - **A deposit names its wallet by a funding instruction** (D-35). An unknown reference, another currency or a frozen wallet sends the money to suspense, never to a guess.
-- **Only the worker posts a deposit,** one provider line credits once however many files carry it, and registering a file needs a fresh step-up, because whoever can register a file can create credits.
+- **Only the worker posts a deposit,** one provider line credits once however many files carry it, and registering a file needs a fresh step-up, because whoever can register a file can create credits (D-48).
 - **A file is evidence.** A payout still unknown is completed or failed from its line, under the same lock as the inquiry, so the two cannot both win.
 - **A run is a pure function** of the batch, a cutoff and a ruleset; its results are never edited, and a rerun is a new run.
 
@@ -113,7 +115,9 @@ What is fixed, and where the owner fixed it:
 
 **Goal** Every claim the project makes is a command someone else can run, with its number and its limit. [P7-proof.md](product/P7-proof.md) is the plan.
 
-Nothing in P7 is a feature. It builds a load generator that drives the real API at a constant arrival rate, ten failure drills that are each one command, a signed report of a verification run (LED-034), and a README whose every claim names a test or a task, checked by a test. Two decisions are written before their measurement, each with both branches to the line: whether the platform accounts every payout touches are split into shards, and whether verification becomes incremental. No number appears in the plan; `docs/engineering/PERFORMANCE.md` receives them from the commands.
+Nothing in P7 is a feature. It builds a load generator that drives the real API at a constant arrival rate, ten failure drills that are each one command, a signed report of a verification run (LED-034), and a README whose every claim names a test or a task, checked by a test. Two decisions are written before their measurement, each with both branches to the line: whether the platform accounts every payout touches are split into shards, and whether verification is done in pieces. No number appears in the plan; `docs/engineering/PERFORMANCE.md` receives them from the commands.
+
+Once a full verification no longer fits the worker's time limit, the worker verifies the ledger in pieces (D-44), and each signed report is linked to the one before it in the database (D-45).
 
 ---
 
@@ -135,11 +139,13 @@ Listed so that none is resolved silently. A row marked **settled** carries the o
 | 10 | payouts are `/v1/external-transfers`, quotes `/v1/external-transfers/quotes` | payouts are `createTransfer` with a beneficiary; quotes `/v1/external-transfer-quotes` | **settled, D-32:** the PRD's paths |
 | 11 | a deposit credits against a provider receivable, a payout against a provider payable | the outline posted to the bank account | **settled, D-33:** the PRD's ledger model |
 | 12 | `POST /v1/funding-instructions` and its `GET` | neither exists | **settled, D-35:** P5-1 adds both |
-| 13 | a reconciliation run is created under its batch, `POST /v1/settlement-batches/{id}/reconciliation-runs` | `POST /v1/reconciliation-runs` | the contract's path, chosen by the plan (P5-4); the owner may decide otherwise |
+| 13 | a reconciliation run is created under its batch, `POST /v1/settlement-batches/{id}/reconciliation-runs` | `POST /v1/reconciliation-runs` | **settled, D-49:** the contract's path (P5-4) |
 | 14 | a duplicate settlement file | the outline said "returns the first" | `409 SETTLEMENT_FILE_ALREADY_IMPORTED`, as `ERROR_CATALOG.md` has it |
 | 15 | batch states `received … reopened`; case states `open, triaged, assigned … closed` | batch `open, ready_for_close, closed, reopened`; case `open, investigating, pending_approval, resolved, closed` | the contract's (D-34, D-37); only `open` is produced for a batch |
-| 16 | operations can "query provider now" | no operation | `createProviderQuery`, at a path chosen by the plan (P6-8); the owner may decide otherwise |
-| 17 | credits may be allowed into a frozen wallet (WAL-021) | (nothing) | not taken: a frozen wallet is under investigation, and money arriving for it goes to suspense (P6-4) |
+| 16 | operations can "query provider now" | no operation | **settled, D-49:** `createProviderQuery`, at the path P6-8 gives it |
+| 17 | credits may be allowed into a frozen wallet (WAL-021) | (nothing) | **settled, D-49:** not taken. A frozen wallet is under investigation, and money arriving for it goes to suspense (P6-4) |
+| 18 | (nothing) | no operation shows a pause of payouts | `getPayoutPause`, `GET /v1/operations/payout-pause`, chosen by the plan (P6-10); the owner may decide otherwise |
+| 19 | (nothing) | no error says payouts are paused | `PAYOUTS_PAUSED` and `PAYOUT_EVIDENCE_INCOMPLETE` are added to the catalogue (D-43; P4-6, P6-10) |
 
 ## 9. Requirements by package
 
@@ -169,5 +175,5 @@ Each stays in `openapi.planned.yaml` and the PRD, untouched, until the owner sch
 - **Manual resolution of a payout.** An outcome comes from the provider or from a settlement file, never from a person (`DECISIONS.md` 5.10, 9.4).
 - **Payment intents, captures and refunds; merchant webhooks.** A second product line; it would reuse holds, the outbox and the simulator unchanged.
 - **Exchange and multi-currency journals; accounting periods.**
-- **Notifications.** No channel exists. The outbox is ready for one.
+- **Notifications beyond one.** P4-8 tells an organization that a beneficiary was saved, through a simulated mail sink (D-40). No other notice is built, and no real mail is sent.
 - **Screens for accepting an invitation and for an administrator revoking a session** (audit finding F08, decision D-24). The API does both. The app has a screen for neither, and the first step of accepting cannot be called from a page as the contract stands: it takes a JSON body and answers with a redirect. Building them starts with that operation, contract first: it answers with the address to go to, as `createStepUpChallenge` already does.

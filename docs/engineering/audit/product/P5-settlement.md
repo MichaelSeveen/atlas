@@ -12,7 +12,7 @@ Six slices, one pull request each:
 | **P5-1** Funding instructions | the reference a deposit names its wallet by | `createFundingInstruction`, `getFundingInstruction` |
 | **P5-2** Settlement files | register, validate and import a provider's file; the simulator writes files, good and bad | `createSettlementFileImport`, `getSettlementFile`, `listSettlementBatches` |
 | **P5-3** Deposits and suspense | deposits credited once; unexplained money parked; the settlement journal | `listSuspenseItems` |
-| **P5-4** Reconciliation | unknown payouts ended by evidence; deterministic runs with stored exceptions | `createReconciliationRun`, `getReconciliationRun`, `listReconciliationExceptions` |
+| **P5-4** Reconciliation | unknown payouts ended by evidence; deterministic runs with stored exceptions; the pause after a restore waits for the provider's files | `createReconciliationRun`, `getReconciliationRun`, `listReconciliationExceptions` |
 | **P5-5** Finance screens | files, batches, runs, exceptions and suspense for a finance operator; the deposit reference for a wallet's owner | none |
 
 Throughout, "the simulator" is `internal/simulator`, which `cmd/simulator` runs, as P4-5 leaves them, "the worker" is `cmd/worker`, and a **line** is one `L` record of a settlement file.
@@ -46,6 +46,7 @@ Throughout, "the simulator" is `internal/simulator`, which `cmd/simulator` runs,
 | SET-013 differences route to suspense or expense | a deposit that cannot be placed goes to suspense, the charge to expense. An unexplained **debit** posts nothing (§2) | P5-3 test 5; P5-4 test 9 |
 | IAM-006 step-up for what can create money | registering a file needs the step-up `settlement.files.import` (§2) | P5-2 tests 14, 28 |
 | `DECISIONS.md` 5.10 a file may end an unknown payout | `CompleteFromSettlement` and `FailFromSettlement` of `payout.Processor` | P5-4 tests 1 to 5 |
+| `DECISIONS.md` 9.10 (D-43) after a restore no payout is created until the provider's evidence for the lost interval is here | `settlement.Covers`, which `dbctl resume-payouts` asks before it lifts the pause | P5-4 tests 29 to 32 |
 
 **Not in P5, and why**
 
@@ -88,7 +89,11 @@ A line of zero is left out. `D` is the sum of the deposit lines this file was th
 
 **A line for a payout that was never sent is a conflict, and stays one.** Atlas marks a payout `submitted` and commits its hold before the first byte of its request leaves (P4-6), so a provider cannot have paid, or declined, one that is still `funds_reserved`. Such a line does not say how the payout ended. It says that something is wrong: a forged or misdirected line, a provider that mixed up two references, or a fault in Atlas that sent a payout without recording it. So the payout keeps its state, the line is recorded in `evidence_conflicts`, and a run reports it as `status_mismatch`. It is not linked later either, whatever becomes of the payout: to do that would turn the evidence into a match and close the question nobody has looked into. If the payout is sent afterwards and completes, its amount stays on `provider_payable` until a line of its own arrives, and a run for that period also lists it as `missing_provider`.
 
-The argument has one condition. A restored database calls a payout `funds_reserved` that was sent after the backup. That is why `dbctl recheck-payouts` (P4-6) runs before the worker starts: it makes each of them `submitted`, and a file can then end it. Without it, a true line would be kept as a conflict for ever.
+The argument has one condition. A restored database calls a payout `funds_reserved` that was sent after the backup. That is why `dbctl recheck-payouts -restored-to <the restore point>` (P4-6) runs before the worker starts: it stops the creation of payouts, and then makes each reserved one `submitted`, so that a file can end it. Without it, a true line would be kept as a conflict for ever.
+
+**The provider's files are what ends the pause after a restore (D-43, 9.10).** A payout that was created and paid between the restore point and the end of the lost system is in no table. Its line is in the provider's file, names a payout Atlas does not have, and a run lists it as `missing_internal`. Those exceptions are what two people read before they let payouts be created again. So the pause is not lifted before the files for the whole interval are here and settled: `settlement.Covers` (P5-4) says whether they are.
+
+**Chosen by the plan: when files cover an interval.** For each currency that has an institution, the periods of its settled batches together contain every instant of the interval, from its start up to but not including its end. They may touch or overlap, and one gap of a microsecond is a gap. The end itself needs no cover: it is the moment of the recheck, and the lost system had been stopped before it. A batch counts only if its file was registered when its period had ended. A file holds what had happened when the provider wrote it. One that was registered at ten o'clock for the whole day says nothing about eleven, and its period claims the opposite. This also keeps out what was imported before the restore: a file that the restored database already has, and that reaches into the interval, was registered before its period had ended. The nearer rule, "only what was imported after the pause began", is not used, because it could leave a pause that nobody can lift. When the restore point is set early to be safe, or a second restore widens the pause, a good file for part of the interval is in the database already, and the same content cannot be registered twice.
 
 **Settlement rows belong to no tenant.** `DECISIONS.md` 6.9 asks for a tenant on every row that belongs to one. A provider's file is the platform's own data: one file holds lines for many organizations, and a line whose reference is unknown belongs to nobody. So `files`, `lines`, `batches`, `runs` and `exceptions` carry none. What protects them is that every operation that reads them admits workforce principals only, under a permission and a stated purpose, and that no operation for a customer or merchant returns a line, a file or a batch identifier. `funding_instructions` belongs to an organization and carries `owner_id`.
 
@@ -133,6 +138,8 @@ The argument has one condition. A restored database calls a payout `funds_reserv
 **The paths of the contract stand.** The PRD nests a run under its batch (`POST /v1/settlement-batches/{batch_id}/reconciliation-runs`); the contract has `POST /v1/reconciliation-runs` with the batch in the body. This package keeps the contract's path. The difference belongs in the conflict table of PLAN-PRODUCT §8 for the owner to see.
 
 **What has been tried, and what has not.** On 2026-12-25 every migration in this document was applied to PostgreSQL 18.7 on top of the ledger's SQL, which is now in the migrations `NNNN_ledger.sql`, `NNNN_ledger_reversal.sql` and `NNNN_ledger_verification.sql` ([P1](P1-ledger.md)) and `NNNN_ledger_holds.sql` ([P4-1](P4-payouts.md)), and of P4's payouts, with a stand-in for the outbox table. The Go of P5-2 to P5-4 was compiled with P4's Go and run against that database, with stand-ins for the authorizer, the audit and the object store, and with short bodies for the functions this document only describes. That includes `Ledger` and `Open` of P5-3 and `fromSettlement` of P5-4, over P4's committed holds. In the main scenario every message was handled by two goroutines at once. A file with one line of each kind gave the expected number of matches and of exceptions; the bank, suspense, expense and clearing accounts held the amounts expected; a run gave the same digest with a page of 1,000 and of 1; an import paused at every chunk ended whole; `verify` found no variance. In 40 races of a file with an inquiry each payout ended once, with one capture. A payout that `payout.Recheck` had marked was completed by one file and failed by another; for that, two calls in P4 had to pass `Bytes()` of an identifier, because a zero one is written as NULL. The parser gave the reason and the line in every row of the table of invalid files. **Not tried:** the container files, `internal/platform/objects` (its modules are not downloaded), the HTTP layer, the step-up, the simulator's side and the screens. The tests below still have to be written and pass: a trial is not one of them.
+
+*After D-43, the same day.* The statement of `Covers` and its index ran on PostgreSQL 18.7 against `files`, `batches` and `institutions` as they are declared here and in P4-2. It answered as P5-4 tests 29 and 30 say for two files that touch, two that overlap, a gap of a microsecond, a currency without a batch, no batch at all, a file registered before its period had ended, a batch that is not settled and an interval without length. The other rows of those tests were not tried. Over 10,000 batches it read `batches` by `batches_provider_currency_period_end_idx` and `files` by its primary key, in under a millisecond, as `atlas_worker`. The Go around it was compiled with stand-ins and not run, and neither was the command.
 
 ---
 
@@ -2907,9 +2914,9 @@ It requires `identity.SettlementRead` on `identity.Resource{}` and passes `befor
 
 ## P5-4 · Reconciliation
 
-**Goal** A payout line ends a payout whose outcome was unknown. A finance operator starts a run over a settled batch and gets a stored list of every point on which the provider's file and Atlas's records disagree. The same records give the same list.
+**Goal** A payout line ends a payout whose outcome was unknown. A finance operator starts a run over a settled batch and gets a stored list of every point on which the provider's file and Atlas's records disagree. The same records give the same list. After a restore, payouts stay paused until the provider's files for the lost interval have been settled.
 
-**Needs** P5-3, P4-6 (outcomes and inquiries).
+**Needs** P5-3, P4-6 (outcomes, inquiries, and the pause after a restore).
 
 **Read first** `DECISIONS.md` 5.8 to 5.10; `internal/payout/` as P4-6 leaves it, above all `outcome.go` and `record` in `processor.go`; `internal/settlement/apply.go`; `sql.md` S-15.
 
@@ -3227,6 +3234,7 @@ Move `createReconciliationRun` and `getReconciliationRun` with `ReconciliationRu
 | `internal/ledger/receipt.go` | below |
 | `internal/settlement/reconcile.go` | the ruleset and the handler, below |
 | `internal/settlement/runs.go` | `CreateRun`, `Run`, `Exceptions` |
+| `internal/settlement/cover.go` | whether the provider's files cover an interval, below |
 
 ```sql
 -- file: db/migrations/NNNN_settlement_runs.sql
@@ -3303,6 +3311,11 @@ CREATE TABLE atlas_settlement.exceptions (
     CONSTRAINT exceptions_internal_check CHECK ((internal_minor IS NULL) = (internal_currency IS NULL))
 );
 CREATE INDEX exceptions_payout_id_idx ON atlas_settlement.exceptions (payout_id) WHERE payout_id IS NOT NULL;
+
+-- The settled files that reach into an interval, for one currency. There is
+-- one batch for each file, so the index is built in an instant.
+CREATE INDEX batches_provider_currency_period_end_idx
+    ON atlas_settlement.batches (provider, currency, period_end) WHERE settled_at IS NOT NULL;
 
 -- A person starts a run and reads it; the worker carries it out. Nobody may
 -- update or delete an exception, or delete a run.
@@ -3829,15 +3842,110 @@ func (s *Service) Exceptions(ctx context.Context, db pg.DB, actor identity.Actor
 
 `Run` and `Exceptions` require `identity.SettlementRead` on the run, and answer `Missing` when it does not exist. The cursor is the ordinal as twenty digits, as in the wallet's history. An empty provider line is null on the wire.
 
+### The files that cover a lost interval
+
+```go
+// file: internal/settlement/cover.go
+
+// ErrNotCovered reports an interval for which the provider's files are not all
+// here and settled.
+var ErrNotCovered = errors.New("settlement: the provider's files do not cover the interval")
+
+// A file that was registered before its period had ended holds only a part of
+// it, whatever its period says. An interval without length needs no file.
+const coversInterval = `
+	SELECT NOT EXISTS (
+	    SELECT FROM unnest($2::text[]) AS wanted (currency)
+	    WHERE NOT COALESCE((
+	        SELECT range_agg(tstzrange(b.period_start, b.period_end))
+	        FROM atlas_settlement.batches b
+	        JOIN atlas_settlement.files f ON f.file_id = b.file_id
+	        WHERE b.provider = $1 AND b.currency = wanted.currency AND b.settled_at IS NOT NULL
+	          AND b.period_end > $3 AND b.period_start < $4
+	          AND f.created_at >= b.period_end), '{}') @> tstzrange($3, $4))`
+
+// Covers reports whether the provider's settled files together hold everything
+// that happened from from until just before until, in every currency a payout
+// can have. It does not authorize.
+func Covers(ctx context.Context, db pg.DB, from, until time.Time) (bool, error) {
+	currencies, err := payout.Currencies(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	if len(currencies) == 0 {
+		return false, nil // no currency is not every currency
+	}
+	var covered bool
+	if err := db.QueryRow(ctx, coversInterval, Provider, currencies, from, until).Scan(&covered); err != nil {
+		return false, fmt.Errorf("compare settled periods with the interval: %w", err)
+	}
+	return covered, nil
+}
+```
+
+`tstzrange` includes its start and leaves out its end, as a file's period does. The institutions are the payout module's table, so that module answers for them:
+
+```go
+// file: internal/payout/settlement.go, additions
+
+const selectCurrencies = `SELECT DISTINCT currency FROM atlas_payout.institutions ORDER BY currency`
+
+// Currencies returns the currencies a payout can have: those an institution holds.
+func Currencies(ctx context.Context, db pg.DB) ([]string, error) {
+	rows, err := db.Query(ctx, selectCurrencies)
+	if err != nil {
+		return nil, fmt.Errorf("select payout currencies: %w", err)
+	}
+	currencies, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("select payout currencies: %w", err)
+	}
+	return currencies, nil
+}
+```
+
+Both `atlas_api` and `atlas_worker` may read the three tables already (P4-2, P5-2).
+
 **Modify**
 
 - `internal/settlement/worker.go`: `TopicReconcile = "settlement.reconcile"` ("compare a batch with Atlas's records"), its handler, `Deps.Payouts *payout.Processor`, which is the one `cmd/worker/main.go` built in P4-6, and the field `page int`.
 - `internal/identity`: `ReconciliationRunsCreate` "reconciliation.runs.create", with the rule of `SettlementRead`: a run moves nothing, so it needs no step-up.
 - `errors.go`: `ErrRunInProgress` and `ErrBatchNotSettled` as above, both retryable. The handler answers `invalidField("ruleset_version")` for anything but `settlement.Ruleset`.
+- `cmd/dbctl`, the command `resume-payouts` of P4-6. It calls `payout.Resume` in one `pg.InTx`. From here on the same transaction asks whether the files are there, and an answer of no undoes the lift. `payout` itself does not change: it may not import `settlement`.
+
+  ```go
+  	var p payout.Pause
+  	err = pg.InTx(ctx, pool, func(tx pgx.Tx) error {
+  		var err error
+  		if p, err = payout.Resume(ctx, tx, authz, lift, at); err != nil {
+  			return err
+  		}
+  		covered, err := settlement.Covers(ctx, tx, p.RestoredTo, p.LostUntil)
+  		if err != nil {
+  			return err
+  		}
+  		if !covered {
+  			return settlement.ErrNotCovered
+  		}
+  		return nil
+  	})
+  ```
+
+  Keep the names the command has for the pool, the authorizer, the input and the time. On `ErrNotCovered` the command prints the interval and "the provider's settlement files do not cover this interval; register the missing ones and wait until each batch is settled", and the exit code is 1. The pause is as it was, and so is the audit trail. `TestResumePayoutsCommand` (P4-6) then stores one settled batch for each currency over its interval before it expects success, and `task payout:resume` stays.
+- `docs/runbooks/PAYOUTS.md` (P4-6), what to do after a restore. Steps 5 and 6 become:
+
+  5. Get the provider's files for the interval that step 3 printed, in every currency, and register them (`SETTLEMENT.md`, *After a restore*). When each batch is settled, start a run on each. An exception `missing_internal` whose reference begins with `pay_` is a payout that the lost system made and Atlas no longer has, or a reference nobody can explain. Write each down with its reference and amount, and tell its customer not to send it again.
+  6. Two people read those exceptions and agree. `dbctl resume-payouts -by <usr_…> -approver <usr_…> -evidence "<the settlement files' identifiers, or the first and the last of them>"`. It refuses while a file for any part of the interval is missing.
 - `internal/layout_test.go`: `settlement` gains `payout`.
 - `routes.go`: three lines. `db/db_test.go`: the grants, among them that no role may change a run's batch, ruleset, `created_by` or `created_at`.
 - [PLAN-PRODUCT](../PLAN-PRODUCT.md) §8: one row. PRD: a run is created under its batch. Contract: `POST /v1/reconciliation-runs`. The contract's path is built.
-- `docs/runbooks/SETTLEMENT.md`, new: what each class means and where to look; that nothing resolves an exception yet; what a rejected file, a `validating` file older than an hour, and a batch without `settled_at` mean; that a quarantined message is delivered again by the action of `DECISIONS.md` 8.5. And the one case with a trap: a file that stays `validating` with lines already stored, because its object was lost or replaced during the import. Its lines hold their identifiers, so another file with the same lines would set them aside and never credit them. The way out is to put the same bytes back under the same object identifier, which the registered hash proves, and to deliver the message again. Never register the content anew.
+- `docs/runbooks/SETTLEMENT.md`, new: what each class means and where to look; that nothing resolves an exception yet; what a rejected file, a `validating` file older than an hour, and a batch without `settled_at` mean; that a quarantined message is delivered again by the action of `DECISIONS.md` 8.5. And the one case with a trap: a file that stays `validating` with lines already stored, because its object was lost or replaced during the import. Its lines hold their identifiers, so another file with the same lines would set them aside and never credit them. The way out is to put the same bytes back under the same object identifier, which the registered hash proves, and to deliver the message again. Never register the content anew. It also has a part *After a restore*:
+
+  1. `PAYOUTS.md` comes first. `dbctl recheck-payouts -restored-to <the restore point>` has paused payouts and printed the interval that was lost. Without it a payout that was sent is taken for one that was not, and its line for a conflict.
+  2. Register again every file whose registration was lost. Its content and its lines are new to the restored database, so each is applied once.
+  3. The interval has to be covered in every currency, by files without a gap between them, for a day without payouts too: an empty file says that there were none. Ask the provider for a file only when its period has ended. One that is registered earlier does not count, and the complete file that follows it has the same start, so it may have the same `file-id` and be refused.
+  4. When no file ends at a useful time, ask for one that begins where the last imported one ended and ends now, and let the next begin where this one ends. Files that overlap do no harm to the books: a repeated line is set aside. But a run then lists each as `duplicate`.
+  5. Start a run on each batch when it is settled. `missing_internal` with a `pay_` reference is a payout that was lost. Its amount is not settled and nothing is made up for it. The two people who end the pause read this list (`PAYOUTS.md`, step 6).
 - `TestAFileWithPayoutLinesIsNotSettledYet` goes. A file imported between P5-3 and this slice exists only on a developer's machine: `task down` with the volumes removed.
 
 **A bet:** a page of 1,000 lines is compared in well under the worker's 5 second limit for a statement, and a run over a million lines takes a few minutes. The one statement that reads a whole file, the sum before it is settled, took 0.45 seconds for a million lines in the trial. `BenchmarkReconcile` measures lines a second for 10,000 and 200,000 lines with 1 percent exceptions; the numbers go under **Measured** in `STATUS.md`. If a page takes more than 500 ms, `comparePage` becomes 200. The result and its digest do not depend on the page.
@@ -3885,18 +3993,29 @@ func (s *Service) Exceptions(ctx context.Context, db pg.DB, actor identity.Actor
 
 `internal/settlement`:
 
-28. `TestSettlementQueriesUseTheirIndexes` — 10,000 lines in ten files, 10,000 completed payouts, 10,000 batches, suspense items and exceptions, then `ANALYZE`: `EXPLAIN` of `selectUnapplied`, `selectCompared`, `selectLinked`, `payout.ListCompleted`'s query, `selectExceptions`, `selectSuspense` and both lists of batches shows no sequential scan of `lines` or `batches`, of `payouts` in `ListCompleted`'s query, of `exceptions` in `selectExceptions`, or of `suspense_items` in `selectSuspense`. `selectCompared` may read `suspense_items`, `evidence_conflicts` and `duplicate_lines` whole and hash them: at this size PostgreSQL 18 did, and a page took 6 ms. The output goes into the pull request (S-6).
+28. `TestSettlementQueriesUseTheirIndexes` — 10,000 lines in ten files, 10,000 completed payouts, 10,000 batches, suspense items and exceptions, then `ANALYZE`: `EXPLAIN` of `selectUnapplied`, `selectCompared`, `selectLinked`, `payout.ListCompleted`'s query, `selectExceptions`, `selectSuspense`, both lists of batches and `coversInterval` for two hours of the last day shows no sequential scan of `lines` or `batches`, of `payouts` in `ListCompleted`'s query, of `exceptions` in `selectExceptions`, or of `suspense_items` in `selectSuspense`. `selectCompared` may read `suspense_items`, `evidence_conflicts` and `duplicate_lines` whole and hash them: at this size PostgreSQL 18 did, and a page took 6 ms. The output goes into the pull request (S-6).
+
+`internal/settlement`, the lost interval. In 29 and 30 it is from `2027-01-14T10:05:00Z` until `2027-01-14T12:00:00Z`. The rows are written by the test; each file is registered at the end of its period unless the row says otherwise, and there is a settled USD batch from `10:05` to `13:00` unless it says that there is none:
+
+29. `TestFilesCoverAnIntervalWithoutAGap` — table of the NGN batches. True: `10:05` to `12:00`, exactly; `10:05` to `11:00` and `11:00` to `12:00`; `00:00` to `11:30` and `11:00` to `13:00`, which overlap. False: none at all; `10:05` to `11:00` and `11:00:00.000001` to `12:00`; `10:05:00.000001` to `12:00`; `10:05` to `11:59:59.999999`. With NGN exact and no USD batch: false. An interval that ends where it begins: true without a batch.
+30. `TestAFileThatCannotHoldTheIntervalDoesNotCount` — NGN from `00:00` to `24:00`, registered at `10:00`, before the restore: false. The same registered at `12:30`, before its period has ended: false; at `24:00`: true. `00:00` to `13:00`, imported and not yet settled: false, and true once `settled_at` is set. `08:00` to `11:00`, registered at `11:01`, beside `11:00` to `13:00`, registered at `13:00`: true for the interval, and still true when a second restore has moved its end to `12:45`. Another provider's batch, written as the migration role: false. With no institution at all: false.
+31. `TestALostPayoutIsFoundInTheProvidersFile` — a payout is created and completed after the database was cloned (`Clone`, P4-6); on the clone `PauseAfterRestore` is called and the provider's file for the interval is applied. A run gives one `missing_internal` with the payout's reference and amount. `provider_payable` is `0`, and no payout was made up.
+
+`cmd/dbctl`:
+
+32. `TestResumePayoutsNeedsTheFiles` — a pause, and settled NGN and USD batches with a gap of one minute in the USD ones: exit code 1, the interval is printed, the pause is still open, and there is no `allowed` audit entry for `payout.resume`. With a batch for that minute the same command succeeds, and the pause is lifted.
 
 **Steps**
 
-1. `internal/payout/settlement.go`; P4's tests stay green and unchanged.
+1. `internal/payout/settlement.go`; P4's tests stay green and unchanged, but for `TestResumePayoutsCommand`, in step 5.
 2. The migrations; `payouts.go` and the changes to `apply.go` with 1 to 9.
 3. `classify` with 19; the handler with 10 to 21.
 4. The API with 24 to 27; the simulator tests; 28; the benchmark; the runbook.
+5. `cover.go` with 29 to 31; `dbctl` with 32; the restore in both runbooks.
 
-**Accept** `task check`; `task test:db`; `task db:drill`; `task test:db:repeat PKG=./internal/settlement RUN='AndAnInquiry|OneFinalLine|OneRunAtATime|Continues'`; by hand, a file with `second_payout_line` gives one `duplicate`.
+**Accept** `task check`; `task test:db`; `task db:drill`; `task test:db:repeat PKG=./internal/settlement RUN='AndAnInquiry|OneFinalLine|OneRunAtATime|Continues'`; by hand, a file with `second_payout_line` gives one `duplicate`, and `task payout:resume` after `task payout:recheck` is refused until both currencies have a file.
 
-**Do not** add a tolerance, a score, a suggestion, a second ruleset, an operation that changes an exception, a comparison of runs, an event, or a run that starts by itself. Do not end a payout for its age, or because a file does not mention it.
+**Do not** add a tolerance, a score, a suggestion, a second ruleset, an operation that changes an exception, a comparison of runs, an event, or a run that starts by itself. Do not end a payout for its age, or because a file does not mention it. Do not lift a pause because the files are there: they are what two people read, and not their decision. Do not create a payout for a line that has none.
 
 **Commit** `settlement: end unknown payouts and record exceptions`
 
@@ -3983,7 +4102,8 @@ export function ProviderText({ value }: { value: string | null }) {
 - **The store cannot promise that an object never changes.** Garage has neither versions nor retention. Atlas detects a change before an import, by the hash, and does not need the object afterwards, because every line is in the database. What is lost with the object is the original bytes.
 - **Objects are not in the backup.** A restored database can name an object that is gone. A file still `registered` then ends as `object_unavailable` and can be registered again from another object.
 - **An object lost in the middle of an import stops that file for good.** The file stays `validating`, nobody is credited, and no other file can bring its stored lines. Only the same bytes under the same identifier finish it. Nothing raises an alarm but the quarantined message (8.5) and the runbook's rule about a `validating` file older than an hour.
-- **After a restore, some files have to be registered again.** The rows of a file imported since the backup are gone, so its content can be registered anew and its lines are applied to the restored books once. `dbctl recheck-payouts` comes first (§2). A payout that was created and paid after the backup is not in the restored database at all: its line is `missing_internal`, its amount is not settled, and a person has to look. `SETTLEMENT.md` says this in this order.
+- **After a restore, some files have to be registered again.** The rows of a file imported since the backup are gone, so its content can be registered anew and its lines are applied to the restored books once. `dbctl recheck-payouts -restored-to <the restore point>` comes first (§2), and payouts stay paused until the files cover the lost interval. A payout that was created and paid after the backup is not in the restored database at all: its line is `missing_internal`, its amount is not settled, and two people read it before they end the pause. `SETTLEMENT.md` says this in this order.
+- **Files can cover an interval and still not name every lost payout.** A file holds what the provider had decided. A payment that the lost system had asked for, and that the provider had not decided when the interval ended, is in a later file or in none. It is `missing_internal` in the run over that later file, which may be after the pause. The interval is measured by Atlas's clock and a file's period by the provider's: with two clocks a second apart, a payment in the first or last second can lie just outside. The runbook's advice to take an earlier restore point covers the first end. And a file that the provider wrote before its period had ended, but that was registered afterwards, looks complete: nothing in version 1 of the format says when it was written.
 - **`provider_receivable` is one row for each currency.** Every deposit and every settlement of a currency takes turns on it. The bet in P5-3 names the measurement and the remedy.
 - **One bad line stops a whole file.** That is chosen: a file that does not add up is not trusted in part. The operator sees the reason and the line, and the provider must send a corrected file. A corrected file needs a new `file-id` only if the first was accepted.
 - **A line identifier is unique for ever, for a provider.** A provider that reuses one for a new event has that event set aside as a duplicate and not credited. The run shows it with its amount. Crediting it instead would credit every repeated line twice.

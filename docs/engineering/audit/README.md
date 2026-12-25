@@ -106,7 +106,6 @@ To be complete, the plan had to settle policy that nobody had ratified. None of 
 
 | When | Action |
 |---|---|
-| Now | push the tag `archive/process-v1`, and close or decide Dependabot's pull request for PostgreSQL 19 ([R1](remediation/R1.md), "Repository settings"). Everything else there is done |
 | Throughout | allow the downloads a package names when its session asks: container images (R2-1), new packages (R5-1), a browser for the journeys (R5-4) |
 | When a session has done the release fix (R1-4) | start the release workflow once by hand on its branch, as its acceptance says (it builds, pushes and scans, and signs nothing) |
 | When Dependabot raises the Bun image | change `packageManager` in `apps/web/package.json` in the same pull request: Dependabot cannot, and a test fails until the two agree |

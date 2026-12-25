@@ -586,7 +586,7 @@ func Verify(ctx context.Context, tx pgx.Tx, at time.Time) (Report, error)
 
 **Accept** `task check`; `task test:db`; `task ledger:verify` against the development database; `task db:drill`.
 
-**Do not** add a scheduled run here: the worker loop, its metric and its alert arrive in P3-4, when the worker has work to schedule. Do not make verification incremental; P7 decides that from a measurement.
+**Do not** add a scheduled run here: the worker loop, its metric and its alert arrive in P3-4, when the worker has work to schedule. Do not verify in pieces here; P7-3 decides that from a measurement (D-44).
 
 **Commit** `ledger: independent verification that freezes what it cannot explain`
 

@@ -2,9 +2,9 @@
 
 Money leaves Atlas for the first time: from a wallet to a bank account, through a provider that answers late, twice, wrongly or not at all. The provider is a simulator and every number in this package is synthetic. What is real is the problem. A transfer inside Atlas happens or does not happen in one transaction (P3); a payout is asked for in one transaction, done by somebody else, and settled in another. Between the two its money is set aside, and when nobody knows whether the bank has paid, the payout says so and waits.
 
-**Needs** [P3-1](P3-transfers.md), P3-2, P3-4 (the worker's verification loop) and R2-8. P4-1 also needs [P1-3](P1-ledger.md). P4-5 needs only R2. P4-7 needs P3-5.
+**Needs** [P3-1](P3-transfers.md), P3-2, P3-4 (the worker's verification loop) and R2-8. P4-1 also needs [P1-3](P1-ledger.md). P4-5 needs only R2. P4-7 needs P3-5. P4-8 needs P4-2, P4-5 and P4-6, and its journey needs P4-7.
 
-Seven slices, one pull request each:
+Eight slices, one pull request each:
 
 | Slice | Delivers | Operations |
 |---|---|---|
@@ -15,8 +15,9 @@ Seven slices, one pull request each:
 | **P4-5** The simulator | a provider that fails on demand, the same way every time | none of Atlas's |
 | **P4-6** Submission and outcome | the payout is sent, and ends when the provider has said how | none |
 | **P4-7** Screens | save an account, see the cost, pay, follow | none |
+| **P4-8** Notice of a new bank account | the people who can stop a fraud are told, by simulated mail, that an account was saved | none |
 
-P4-5 can be built at any time. The others follow each other: P4-1 and P4-2 side by side, then P4-3, P4-4, P4-6, P4-7.
+P4-5 can be built at any time. The others follow each other: P4-1 and P4-2 side by side, then P4-3, P4-4, P4-6, P4-7, P4-8. P4-8 comes after P4-6 because its messages need the worker's first handler and the queue's metrics, and last because its journey starts from the page of P4-7. Nothing in P4-7 waits for it.
 
 ---
 
@@ -26,7 +27,7 @@ P4-5 can be built at any time. The others follow each other: P4-1 and P4-2 side 
 |---|---|---|
 | HLD-001 what a hold names | purpose, amount, currency, expiry, actor, correlation; the payout is its idempotency | P4-1 test 1 |
 | HLD-002 lock, check, hold, project, in one transaction | `place_hold`; the audit entry is the use case's | P4-1 tests 1, 3; P4-4 tests 1, 2 |
-| HLD-003 not above available funds or limits | the ledger judges funds; `policy.go` the limits | P4-1 tests 2, 3; P4-4 tests 9, 10 |
+| HLD-003 not above available funds or limits | the ledger judges funds; `policy.go` and `wallet.WithinDailyTotal` the limits | P4-1 tests 2, 3; P4-4 tests 9, 10, 24, 25 |
 | HLD-004 a repeat reserves nothing more | one hold for each payout, ever | P4-1 test 4; P4-4 tests 6, 18 |
 | HLD-005 expiry by the server's clock, safe with several workers | the time is a parameter; the sweep locks each payout and looks again | P4-1 test 9; P4-6 test 21 |
 | HLD-010, 011, 012 capture and release | `capture_hold`, `resolve_hold` | P4-1 tests 5, 7, 8 |
@@ -46,14 +47,16 @@ P4-5 can be built at any time. The others follow each other: P4-1 and P4-2 side 
 | EXT-014 every attempt is stored | `atlas_payout.attempts`; the raw answer is kept as a hash only (§2) | P4-6 tests 8, 9 |
 | EXT-020 classification | six words; only a missing connection is "not sent" | P4-6 tests 1–4 |
 | EXT-021 no failover | there is one provider | — |
-| EXT-022 ask before sending again | `begin`; for seven days | P4-6 tests 12, 13 |
+| EXT-022 ask before sending again | `begin`; sending again ends 24 hours after the first send (D-42) | P4-6 tests 12, 13 |
 | EXT-023 funds stay reserved and the status says why | `outcome_unknown` | P4-6 tests 11, 22; P4-7 test 9 |
 | EXT-034, 035 completion captures once, failure releases once | `complete`, `fail`, for answers instead of callbacks | P4-6 tests 13, 14, 18, 26 |
 | EXT-050 the fee before the confirmation | a quote is required (D-32) | P4-3 test 1; P4-7 test 5 |
 | EXT-051 fee policy stored | the quote names the band; the payout names the quote | P4-3 tests 1, 3 |
 | EXT-053 fees when nothing was paid | the whole hold is released; no fee is taken (D-26) | P4-6 test 10 |
 | IAM-006 step-up for payouts and beneficiaries | three permissions, each with a step-up of its own | P4-2 test 6; P4-4 test 3 |
-| LIM-001, 002, 003, 004 for payouts | per payout; per wallet per rolling 24 hours; a payout that failed or was cancelled gives its room back | P4-4 test 10 |
+| LIM-001, 002, 003, 004 for payouts | per payout; per wallet per rolling 24 hours, for payouts alone and for everything that leaves the wallet (D-41); a payout that failed or was cancelled gives its room back | P4-4 tests 10, 24, 25, 26 |
+| D-43 after a restore nothing is paid a second time by accident | creating a payout is refused until people have looked | P4-6 tests 25, 34–38 |
+| D-40 an organization is told of a new beneficiary | a notice written with the beneficiary, delivered at least once and received once | P4-8 |
 
 **Not in P4, and why**
 
@@ -63,7 +66,9 @@ P4-5 can be built at any time. The others follow each other: P4-1 and P4-2 side 
 | EXT-040…045 cash-in; `settlement_bank`, `suspense` | P5 |
 | EXT-052 the provider's expense account | P5, with the first line that charges Atlas. Fee revenue has its account here |
 | EXT-024 aged unknown payouts, EXT-025 manual resolution, "query provider now", the transaction inspector | P6-8. P4 measures the age and keeps every attempt |
-| Events and notifications for payouts | nothing reads them. [PLAN-PRODUCT](../PLAN-PRODUCT.md) §2 rule 10: an event arrives with its first consumer. [P3](P3-transfers.md) expected that consumer in P4; P4 has none |
+| Events for payouts, and notices of anything but a new beneficiary | nothing reads the events. [PLAN-PRODUCT](../PLAN-PRODUCT.md) §2 rule 10: an event arrives with its first consumer. [P3](P3-transfers.md) expected that consumer in P4; P4 has none. The one notice Atlas sends is P4-8's (D-40); another kind needs a decision of its own |
+| A page or an operation to read notices; choosing what to be told | the PRD has no operation for it, and D-40 asks for a message |
+| Lifting the pause after a restore with two signed-in people | P6, as an approval. Until then a command does it (P4-6) |
 | Holds and captures over HTTP; `atlas_wallet` beneficiaries; `beneficiary` destinations of `createTransfer`; `requestTransferCancellation` | not implemented: a hold belongs to the flow that made it, and a payout has its own operations (D-32) |
 | `activation-requests` and `PATCH` of beneficiaries | no step in between needs them: a beneficiary becomes active by waiting, and a change is a new one |
 | Limits on a beneficiary beyond their number; risk rules | deferred with the rules engine (D-36) |
@@ -102,7 +107,13 @@ Asking again while the outcome is unknown moves `next_inquiry_at` and changes ne
 
 **Unknown ends only by evidence (`DECISIONS.md` 5.10).** No age, no number of attempts and no person ends a payout that was sent. "Not found" is not a decline. It is the provider's promise that nothing was paid, so the same request is sent again under the same key. If the promise was false, the key still makes it one payment.
 
-**Chosen by the plan: a payout is sent again for seven days and no longer.** The key protects only while the provider remembers it. A provider that has forgotten a payment answers "not found" and would pay a second time. The simulator promises thirty days, as P4-5 states. Seven days after it was first sent a payout is only asked about, and a real provider's own promise would set this number.
+**A payout is sent again for 24 hours and no longer (D-42).** The key protects only while the provider remembers it. A provider that has forgotten a payment answers "not found" and would pay a second time. The 24 hours run from the moment its first submission was begun, `submitted_at`. From then on it is only asked about: it stays `outcome_unknown`, with its money set aside, until an answer or a settlement file (P5) ends it. The simulator promises to remember for thirty days (P4-5), on purpose longer than Atlas relies on, so that a test which fails at the boundary has found Atlas's mistake and not the simulator's. Opening a case for such a payout is P6-8's; before P6 the age in `atlas.payout.unknown.oldest_age` is what shows it.
+
+**After a restore no payout is created until people have looked (D-43).** A payout that was created and paid between the backup and the loss is not in the restored database. Neither is its idempotency key, so the customer's app that repeats the request would be paid out twice. So the first command that runs against a restored database writes a row that says payouts are paused, and `Create` refuses while that row is open. The row is in PostgreSQL: every API process reads the same one, in the transaction that would create the payout, and a restart changes nothing. It is lifted when the provider's settlement evidence for the lost interval is there and two people say so. Everything that moves no new money goes on: quotes, reading, cancelling, asking, and sending what was reserved before, after the recheck.
+
+**Chosen by the plan: what a paused payout answers.** `PAYOUTS_PAUSED`, 409, not retryable. The catalogue has no code for it, so it gains one (`http.md` H-13). A 503 would be wrong twice. It says "try again soon", and this ends when two people have finished a check, perhaps tomorrow. It also says that the outcome is unknown, and here it is known: nothing was made. The catalogue's `FINANCIAL_INVARIANT_UNAVAILABLE` has the same fault.
+
+**Chosen by the plan: a quote is still given while payouts are paused.** It moves no money and reserves none, and it ends by itself in five minutes.
 
 **A hold is committed before money can leave (P4-1).** A payout is `submitted` or `outcome_unknown` exactly while its hold is active and committed. The ledger then guarantees two things that no row of this module could: what the provider is asked for is reserved, and no process but the worker can give it back.
 
@@ -120,11 +131,19 @@ Asking again while the outcome is unknown moves `next_inquiry_at` and changes ne
 
 **Chosen by the plan: the hash of a request is keyed.** The idempotency table keeps a hash of every command, and the command that saves an account contains its number. P4-2 makes that hash an HMAC, for every operation, before the first number arrives.
 
-**One order of locks.** The grant, the beneficiary, the quote, the payout, then the ledger's rows through one call. Every transaction in this package takes a part of that list and never goes back in it.
+**One order of locks.** The grant, the pause (P4-6), the beneficiary, the quote, the payout, then the ledger's rows through one call. Every transaction in this package takes a part of that list and never goes back in it. A transfer (P3-1) takes the grant and then the ledger's rows, so the two flows meet only at the source wallet's balance row, and each reads the wallet's daily total after it holds that row.
 
-**Chosen by the plan: the lifetimes.** A quote stands for five minutes. A payout that could not be sent within fifteen is given up and its money returned. One that was sent is sent again for seven days at most. An unused quote is deleted seven days after it ended.
+**Chosen by the plan: the lifetimes.** A quote stands for five minutes. A payout that could not be sent within fifteen is given up and its money returned. One that was sent is sent again for 24 hours at most (D-42). An unused quote is deleted seven days after it ended.
 
-**Chosen by the plan: the limits.** The numbers of P3's transfers, counted separately and without fees: NGN 5,000,000.00 a payout and 20,000,000.00 in 24 hours; USD 5,000.00 and 20,000.00. An organization has at most 50 active beneficiaries.
+**Three limits, all checked in the transaction that reserves the money (D-41).** The most one payout may send. The most one wallet may pay out in 24 hours. The most that may leave one wallet in 24 hours, transfers and payouts together: that one is the wallet module's, exists since P3-1, and P4-4 only adds payouts to what it sums. The day is P3's: the 24 hours before the application clock's now.
+
+**Chosen by the plan: the numbers.** NGN 5,000,000.00 a payout and 10,000,000.00 of payouts in 24 hours, inside the 20,000,000.00 for everything; USD 5,000.00 and 10,000.00 inside 20,000.00. Payouts get half of the whole, which is two payouts of the largest size, because money sent to a bank cannot be taken back. Fees are not counted, in any of them. An organization has at most 50 active beneficiaries.
+
+**Chosen by the plan: when a payout counts.** From the moment its money is reserved, in both daily totals. One that failed, which includes one that was never sent in time, or was cancelled no longer counts. One whose outcome is unknown counts, because it may have been paid.
+
+**Chosen by the plan: who is told of a new bank account, and what.** The PRD names no recipient. D-40 is there so that someone who can stop a fraud hears of it while the account cannot be paid yet. Whoever holds the permission `beneficiary.notice` is told: `merchant_security_admin`, who can remove the member that saved it; `merchant_admin`, who can remove the account; and `customer_self`. So is the member who saved it, whatever their role, because a stolen session acts in their name. The notice names who saved it, when, the bank, the last four digits, when the account can be paid and how to stop it. It does not repeat the beneficiary's name, which is free text typed by whoever saved it and would carry a stranger's sentence into a message from Atlas.
+
+**No real email is sent (D-40).** The mail service is the simulator. Atlas keeps no address that can be read back (`DECISIONS.md` 6.15), so it names the recipient by principal, and the mail service is the one who knows the mailbox. A real service would need an address, and where Atlas gets it from is a decision for that day.
 
 **Chosen by the plan: what an account number is.** Digits; ten of them at an institution that holds NGN, six to seventeen at any other. The institutions are four, invented, and each holds one currency.
 
@@ -136,9 +155,11 @@ Asking again while the outcome is unknown moves `next_inquiry_at` and changes ne
 
 **Chosen by the plan: how often the bank is asked.** After 5 seconds, then after twice as long each time, up to ten minutes, for ever.
 
-**Chosen by the plan: names.** `/v1/external-transfers/{transfer_id}/cancellations`, the identifiers `ben_`, `quo_` and `pay_`, `TransferQuote.total_debit` and `source_wallet_id`, and the permissions `beneficiary.read`, `.create`, `.deactivate`, `.reseal` and `payout.quote`, `.create`, `.read`, `.cancel`, `.settle`. The roles are those of P3's transfer permissions.
+**Chosen by the plan: names.** `/v1/external-transfers/{transfer_id}/cancellations`, the identifiers `ben_`, `quo_` and `pay_`, `TransferQuote.total_debit` and `source_wallet_id`, and the permissions `beneficiary.read`, `.create`, `.deactivate`, `.reseal`, `.notice`, `payout.quote`, `.create`, `.read`, `.cancel`, `.settle`, `.pause`, `.resume` and `notice.deliver`, `.resend`. The roles are those of P3's transfer permissions.
 
 **What has been tried, and what has not.** On 2026-12-25 every migration in this document was applied to PostgreSQL 18.7 on top of [ledger_draft.sql](ledger_draft.sql), with stand-ins for the organization and outbox tables. The Go of `internal/ledger/hold.go`, `internal/payout`, its provider client and `internal/simulator` was compiled, with stand-ins for the platform packages and for the authorizer, which allowed everything within one organization and recorded nothing. Run against that database, all 21 scenarios ended as the table of P4-5 says, a payout survived a worker lost before and after the call, 40 races between a cancellation and four deliveries each had one winner, and both verifications were clean. `standing.ts` was type-checked against stand-ins for the generated types and one short test of it passed. The sealing by key pairs came later the same day, and all of that was run again with it, on the same version of PostgreSQL and with Go 1.27.5. Every bit of a sealed value was flipped in turn and none opened; a value written over another row's did not open; the fuzz test ran for 20 seconds; numbers in both tables were sealed again and one of each opened with the new key alone; the pair of `dev.env` and one made with the runbook's commands match. Sealing takes 0.4 ms and opening 0.2 ms on a laptop. The keyed hash, a trial version of `env.Keys` and the statement of the restore drill were run on their own. Not compiled: the handlers in `cmd/`, the changes to the idempotency edge, the authorizer, `dbctl`, the outbox and `pgtest` in place, and the rest of the web code. A review of the same day then attacked the result as the API's role. Before holds could be committed, a payout at the provider could have its money released again and again: from a wallet of 10,000,000 the provider paid 27,000,006; an amount 400,000 times the hold, and a cancelled payout, were paid too. With the document as it now stands none of these is paid. The commitment, the seven days, `Recheck`, the sweep past 101 broken payouts, the unreadable digest, eight creations on one quote and eight at the edge of the daily limit were each run on PostgreSQL 18.7, and the earlier runs repeated. The rule that no connection means "not sent" was also tried over TLS and HTTP/2. The command `recheck-payouts` was not compiled. None of the tests listed below exists in the repository yet.
+
+*After the owner's answers D-40 to D-43, the same day.* The migrations of P3-0 and P3-1 and all of P4's, the new ones of P4-4, P4-6 and P4-8 included, were applied to PostgreSQL 18.7. The Go of `internal/transfer`, `internal/wallet/limit.go`, `internal/payout` with `pause.go`, `internal/notification`, `internal/identity/recipients.go` and `internal/simulator` with `mail.go` was compiled with Go 1.27.5 against the same kind of stand-ins; the authorizer again recorded nothing, so no audit entry was looked at. Run against that database: six rounds of eight transfers and eight payouts at the edge of the daily total let exactly five through each time, in four different mixes; the sum over 10,000 rows of each kind used both indexes and no table scan; a submission followed "not found" one microsecond before 24 hours and an inquiry at 24 hours; no payout was created after a pause had returned, in twenty rounds of eight creations; `atlas_api` could write no column of `pauses`; eight handlers of one notice made one mail; revoked and demoted members were skipped; a failing mail service left every delivery open, and `Resend` brought them. The earlier runs were repeated on it and passed. Not compiled: `dbctl`, the handlers, the worker's and the simulator's `main`, and `identity.ActiveStaff` in place.
 
 ---
 
@@ -2433,7 +2454,8 @@ CREATE TABLE atlas_payout.payouts (
 CREATE INDEX payouts_owner_id_payout_id_idx ON atlas_payout.payouts (owner_id, payout_id);
 CREATE INDEX payouts_owner_id_client_reference_payout_id_idx
     ON atlas_payout.payouts (owner_id, client_reference, payout_id);
--- What a wallet has paid out since a moment, answered from the index alone.
+-- What a wallet has paid out since a moment, answered from the index alone:
+-- for the limit of payouts, and for the view at the end of this file.
 CREATE INDEX payouts_source_wallet_id_created_at_idx
     ON atlas_payout.payouts (source_wallet_id, created_at) INCLUDE (amount_minor, status);
 CREATE INDEX payouts_beneficiary_id_idx ON atlas_payout.payouts (beneficiary_id);
@@ -2461,7 +2483,21 @@ ALTER TABLE atlas_payout.quotes
     ADD CONSTRAINT quotes_consumed_by_key UNIQUE (consumed_by),
     ADD CONSTRAINT quotes_consumed_by_fkey FOREIGN KEY (consumed_by) REFERENCES atlas_payout.payouts (payout_id);
 GRANT UPDATE (consumed_by) ON atlas_payout.quotes TO atlas_api;
+
+-- What leaves a wallet is transfers (P3-1) and, from here on, payouts. A payout
+-- counts from the moment its money is reserved until it failed or was
+-- cancelled. The option is repeated because a replaced view keeps none of its
+-- old ones.
+CREATE OR REPLACE VIEW atlas_wallet.outgoing WITH (security_invoker = true) AS
+SELECT source_wallet_id AS wallet_id, amount_minor, created_at
+FROM atlas_transfer.transfers
+UNION ALL
+SELECT source_wallet_id, amount_minor, created_at
+FROM atlas_payout.payouts
+WHERE status NOT IN ('failed', 'cancelled');
 ```
+
+The view keeps the grant P3-1 gave it. Nothing in `internal/wallet` or `internal/transfer` changes: from this migration on a transfer is measured against payouts too.
 
 ```go
 // file: internal/payout/state.go
@@ -2531,16 +2567,17 @@ func (p Payout) resource() identity.Resource {
 // limits is what one currency allows, in minor units, without fees.
 type limits struct {
 	perPayout int64 // the most one payout may send
-	daily     int64 // the most one wallet may pay out in any 24 hours
+	daily     int64 // the most one wallet may pay out in any 24 hours; lower than what may leave it in all
 }
 
-// policyVersion names the numbers below and is stored on every payout.
-// Change it whenever a number changes.
+// policyVersion names the numbers below and the wallet's daily total
+// (internal/wallet/limit.go), and is stored on every payout. Raise it whenever
+// a number in either place changes.
 const policyVersion = 1
 
 var policy = map[string]limits{
-	"NGN": {perPayout: 500_000_000, daily: 2_000_000_000}, // NGN 5m, NGN 20m
-	"USD": {perPayout: 500_000, daily: 2_000_000},         // USD 5k, USD 20k
+	"NGN": {perPayout: 500_000_000, daily: 1_000_000_000}, // NGN 5m, NGN 10m
+	"USD": {perPayout: 500_000, daily: 1_000_000},         // USD 5k, USD 10k
 }
 
 // tooLarge reports whether amount is more than one payout may send. A currency
@@ -2556,17 +2593,23 @@ const paidOutSince = `
 	WHERE source_wallet_id = $1 AND created_at > $2 AND status NOT IN ('failed', 'cancelled')`
 
 // withinDailyLimit reports whether a payout of amount leaves the wallet inside
-// what it may pay out in 24 hours. Call it after the hold was placed: the hold
+// what it may pay out in 24 hours, and inside what may leave it in all. Call it
+// after the hold was placed and before the payout is inserted: placing the hold
 // keeps the balance row of the wallet's account until the transaction ends, so
-// two payouts cannot both read the same total.
+// no two payouts, and no payout and transfer, can both read the same totals.
 func withinDailyLimit(ctx context.Context, tx pgx.Tx, source wallet.ID, amount money.Amount, at time.Time) (bool, error) {
 	var paid int64
 	if err := tx.QueryRow(ctx, paidOutSince, source, at.Add(-24*time.Hour)).Scan(&paid); err != nil {
 		return false, fmt.Errorf("sum recent payouts: %w", err)
 	}
-	return paid <= policy[amount.Currency().Code()].daily-amount.MinorUnits(), nil
+	if paid > policy[amount.Currency().Code()].daily-amount.MinorUnits() {
+		return false, nil
+	}
+	return wallet.WithinDailyTotal(ctx, tx, source, amount, at)
 }
 ```
+
+Both sums are statements of their own, after the one that waited for the row. Under `READ COMMITTED` each sees everything that was committed when it began, and whoever held the row before has committed or is gone.
 
 ```go
 // file: internal/payout/create.go
@@ -2617,8 +2660,8 @@ const (
 
 // Create records a payout and sets its money aside. When it returns without an
 // error the payout exists and nothing has been sent. When it returns an error
-// the transaction must end without committing: the daily limit is checked after
-// the hold, so a refusal can follow one.
+// the transaction must end without committing: the daily limits are checked
+// after the hold, so a refusal can follow one.
 func (s *Service) Create(ctx context.Context, tx pgx.Tx, actor identity.Actor, cmd Create) (Payout, error) {
 	src, allowed, err := s.authorizedWallet(ctx, tx, actor, identity.PayoutCreate, cmd.Source)
 	if err != nil {
@@ -3092,9 +3135,9 @@ func (a *API) requestExternalTransferCancellation(w http.ResponseWriter, r *http
 - `errors.go`, one line each: `payout.ErrCoolingOff` → 409 `BENEFICIARY_COOLING_OFF`, retryable; `payout.ErrQuoteMismatch` → 409 `QUOTE_MISMATCH`; `payout.ErrQuoteExpired` → 409 `QUOTE_EXPIRED`; `payout.ErrStateConflict` → 409 `TRANSFER_STATE_CONFLICT`; `payout.ErrSourceNotActive` → 423 `WALLET_FROZEN`.
 - `routes.go`: four lines, all `a.session`; the list declares `page_size`, `cursor` and `client_reference`. `server.New` passes the ledger to `payout.New`.
 - `internal/layout_test.go`: `payout: {identity, ledger, wallet}`.
-- `db/db_test.go` `TestRolePrivileges`: the grants above, column by column.
+- `db/db_test.go` `TestRolePrivileges`: the grants above, column by column. Those of `atlas_wallet.outgoing` stay as P3-1 left them.
 
-**Lock order of `Create`** the grant (shared), the beneficiary (`FOR SHARE`), the quote, then the ledger's balance row through one `ReservePayout`. **Of `Cancel`** the grant, the payout, then the balance row and the hold.
+**Lock order of `Create`** the grant (shared), the beneficiary (`FOR SHARE`), the quote, then the ledger's balance row through one `ReservePayout`; the two daily totals are read after that. A transfer takes the same balance row through `PostTransfer` and reads the wallet's total after it, so of a transfer and a payout from one wallet one waits for the other and then counts it. **Of `Cancel`** the grant, the payout, then the balance row and the hold.
 
 **Tests first**
 
@@ -3109,7 +3152,7 @@ func (a *API) requestExternalTransferCancellation(w http.ResponseWriter, r *http
 7. `TestAQuoteIsForItsWalletAndBeneficiary` — table: a quote for A's USD wallet, for A's other beneficiary, and one whose beneficiary's `version` the admin raised by one since: each `ErrQuoteMismatch` (ADV-TRF-013). `TestADeactivatedBeneficiaryIsNotPaid` — deactivated after the quote: `ErrBeneficiaryNotActive`.
 8. `TestAFeeChangeAfterTheQuoteDoesNotReprice` — a new schedule begins between quote and payout: the payout has the quoted fee; after the quote has expired the payout is `ErrQuoteExpired` and not made at the new fee (PHASE-07 test 17).
 9. `TestAPayoutNeedsItsFeeToo` — the wallet holds `2502499`: `ErrInsufficientFunds`; with `2502500` it is made and available is `0`. `TestConcurrentPayoutsCannotReserveTheSameMoney` — the wallet holds `101000`, eight payouts of `100000` with fee `1000`: one is made, seven are `ErrInsufficientFunds`.
-10. `TestPayoutLimitCountsWhatIsNotGivenBack` — the wallet holds enough; four payouts of `500000000` go through; a fifth is `ErrLimitExceeded`, and it left no hold; one of the four is cancelled and the fifth, quoted again, goes through; 24 hours and one microsecond after the first it has room again. Fees are not counted. `TestConcurrentPayoutsCannotPassTheDailyLimitTogether` — `1900000000` paid out, eight of `100000000`: one succeeds.
+10. `TestPayoutLimitCountsWhatIsNotGivenBack` — the wallet holds enough; two payouts of `500000000` go through; a third is `ErrLimitExceeded`, and it left no hold; one of the two is cancelled and the third, quoted again, goes through; then one of `1` is `ErrLimitExceeded`. A payout that ended `failed`, set by the admin, gives its room back; one in `submitted` or `outcome_unknown` does not. 24 hours and one microsecond after the last there is room for two again. Fees are not counted. `TestConcurrentPayoutsCannotPassTheDailyLimitTogether` — `900000000` paid out, eight of `100000000`: one succeeds, seven are `ErrLimitExceeded`. `TestPayoutLimitsAreTheirVersion` — the numbers equal a table of literals in the test, with version 1 beside them, and each daily number is lower than the wallet's total, which the test writes as a literal too; the message is that of P3-1 test 17.
 11. `TestAFrozenWalletCannotPay` — `ErrSourceNotActive`, and nothing is written.
 12. `TestCancelGivesTheMoneyBack` — held `0`, available `10000000`, status `cancelled`, version 2, the hold `released`, no fee taken; one audit entry for `payout.cancel` naming the payout. Again with version 2: `ErrStateConflict`. `TestCancelNeedsTheCurrentVersion` — version 2 of a payout at 1: `ErrStaleVersion`. `TestCancelledConcurrentlyReleasesOnce` — eight goroutines: one succeeds, seven are `ErrStateConflict`. `TestASentPayoutCannotBeCancelled` — for `submitted`, `outcome_unknown`, `completed` and `failed`, set by the admin, with the version the caller last saw: `ErrStateConflict`, never `ErrStaleVersion`.
 13. `TestDeactivationWaitsForAPayoutBeingMadeConcurrently` — a payout is held inside its transaction; a deactivation begun then ends after it; the payout stands and the beneficiary is deactivated. In the other order the payout is `ErrBeneficiaryNotActive`.
@@ -3127,11 +3170,17 @@ func (a *API) requestExternalTransferCancellation(w http.ResponseWriter, r *http
 22. The conformance suite gains the four operations and their cases of `TestOthersResourcesLookLikeMissingOnes`.
 23. `BenchmarkCreatePayout` — through the handler, distinct wallets. Not gated.
 
-**Steps** 1. Contract and generated types. 2. Permissions and the step-up. 3. Migration, then `state.go`, `policy.go`, `create.go` with tests 1–11. 4. `cancel.go`, `read.go` with tests 12–16. 5. Re-sealing. 6. Handlers with tests 17–23. Run the concurrency tests twenty times.
+The wallet's total over both ways out. These call `transfer.Service` and `payout.Service` with the harness's pool, which is `atlas_api`'s, and are here because neither module may import the other. The wallet holds enough throughout, and the recipient token and the quotes are fresh:
 
-**Accept** `task check`; `task test:db`; `task test:db:repeat PKG=./internal/payout RUN=Concurrently`; `task db:drill`; by hand: quote and create with `curl` as the seeded customer, see `held` rise on the wallet, cancel, see it fall.
+24. `TestTheDailyTotalCoversTransfersAndPayouts` — three transfers of `500000000` and one payout of `500000000` go through. Then a transfer of `1` is `transfer.ErrLimitExceeded` and a payout of `1` is `payout.ErrLimitExceeded`, though payouts alone have used half of their own limit; neither left a journal or a hold. The payout is cancelled and a transfer of `500000000` goes through. Over HTTP both refusals are 422 `TRANSACTION_LIMIT_EXCEEDED`.
+25. `TestTransfersAndPayoutsCannotPassTheDailyTotalConcurrently` — `1500000000` has left the wallet in transfers. Eight transfers and eight payouts of `100000000` start together: exactly five get through, in whatever mix; each of the other eleven is its module's `ErrLimitExceeded`; the view's sum for the wallet is `2000000000`; the wallet's posted and held amounts agree with what got through. A transaction that ends in `55P03` has decided nothing: the test runs it again with the same quote, as a client repeats a 503. Sixteen in one queue can outlast the role's `lock_timeout` where a round trip is slow.
+26. `TestTheOutgoingViewListsPayoutsToo` — one payout in each of the six statuses, set by the admin, and one transfer: the view lists the transfer and the four payouts that are not `failed` or `cancelled`. Its options hold `security_invoker=true`. `EXPLAIN` of the wallet's sum, over 10,000 transfers and 10,000 payouts of many wallets, uses `transfers_source_wallet_id_created_at_idx` and `payouts_source_wallet_id_created_at_idx` and reads neither table in sequence.
 
-**Do not** enqueue a message, call anything outside the database, add an amount or a fee to the request, catch `ledger.ErrInsufficientFunds` to look at the balance first, add a cancellation reason, a `failed` path, a column nothing writes yet, or a payout to a wallet. Do not wrap a failure of the system in `allowed.Refuse`.
+**Steps** 1. Contract and generated types. 2. Permissions and the step-up. 3. Migration, then `state.go`, `policy.go`, `create.go` with tests 1–11. 4. `cancel.go`, `read.go` with tests 12–16. 5. Re-sealing. 6. Handlers with tests 17–23. 7. The wallet's total with tests 24–26. Run the concurrency tests twenty times.
+
+**Accept** `task check`; `task test:db`; `task test:db:repeat PKG=./internal/payout RUN=Concurrent`; `task test:db:repeat PKG=./cmd/api/internal/server RUN=Concurrently`; `task db:drill`; by hand: quote and create with `curl` as the seeded customer, see `held` rise on the wallet, cancel, see it fall.
+
+**Do not** enqueue a message, call anything outside the database, add an amount or a fee to the request, catch `ledger.ErrInsufficientFunds` to look at the balance first, add a cancellation reason, a `failed` path, a column nothing writes yet, a payout to a wallet, or a sum of transfers in this module: the wallet's total is the wallet module's. Do not wrap a failure of the system in `allowed.Refuse`.
 
 **Commit** `payout: create, follow and cancel a payout with its money reserved`
 
@@ -3148,7 +3197,7 @@ func (a *API) requestExternalTransferCancellation(w http.ResponseWriter, r *http
 
 | Request | Answer |
 |---|---|
-| `POST /payouts` with `Idempotency-Key` equal to `reference` and the body `{"reference", "amount_minor", "currency", "institution_code", "account_number"}` | `200` with the record. The same reference with the same content gives the same record again and pays nothing more; with other content `409 {"error": "reference_reused"}`. The record and its key are kept for at least thirty days |
+| `POST /payouts` with `Idempotency-Key` equal to `reference` and the body `{"reference", "amount_minor", "currency", "institution_code", "account_number"}` | `200` with the record. The same reference with the same content gives the same record again and pays nothing more; with other content `409 {"error": "reference_reused"}`. The record and its key are kept for at least thirty days. Atlas relies on 24 hours of them (D-42) |
 | `GET /payouts/{reference}` | `200` with the record; `404 {"error": "not_found"}` when it has none, and then it has paid nothing under that reference |
 | the record | `{"reference", "provider_reference", "status": "accepted" \| "declined" \| "pending", "amount_minor", "currency", "reason"?}`; `accepted` and `declined` are final |
 | anything it is too busy for | `429` or `503`, with `Retry-After` in seconds |
@@ -3659,7 +3708,12 @@ func (s *Simulator) Handler() http.Handler {
 	mux.HandleFunc("POST /payouts", s.postPayout)
 	mux.HandleFunc("GET /payouts/{reference}", s.getPayout)
 	mux.HandleFunc("POST /clock", s.postClock)
-	want := sha256.Sum256([]byte("Bearer " + base64.RawURLEncoding.EncodeToString(s.secret)))
+	return guarded(s.secret, mux)
+}
+
+// guarded lets a request through to next only when it carries secret.
+func guarded(secret []byte, next http.Handler) http.Handler {
+	want := sha256.Sum256([]byte("Bearer " + base64.RawURLEncoding.EncodeToString(secret)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Atlas-Simulator", "true")
 		got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
@@ -3667,7 +3721,7 @@ func (s *Simulator) Handler() http.Handler {
 			reply(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			return
 		}
-		mux.ServeHTTP(w, r)
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -3931,7 +3985,7 @@ func load(lookup func(string) (string, bool)) (config, error) {
 
 **Read first** `DECISIONS.md` 5.10, 8.1…8.6, 9.1…9.5; the state table in §2; `go.md` G-23…G-33, §11; `testing.md` §3, §4; R2-8; `internal/ledger/hold.go` (P4-1); the verification loop of P3-4 in `cmd/worker/main.go`; `internal/simulator/` (P4-5).
 
-**Contract first** No operation and no schema changes. `failure_category`, `provider_reference_masked` and `completed_at` were declared in P4-4 and are answered from now on.
+**Contract first** No operation changes. `Problem.code` gains `PAYOUTS_PAUSED` (409, not retryable), which `createExternalTransfer` answers under the 409 it has documented since P4-4. It is new, so `ERROR_CATALOG.md` gains its row beside `TRANSFER_STATE_CONFLICT` in the same pull request, by its rule for additive codes: *Payouts are refused after a restore until recent payments have been checked; nothing was made*. `failure_category`, `provider_reference_masked` and `completed_at` were declared in P4-4 and are answered from now on.
 
 **One step at a time.** A payout advances by steps. A step is two transactions with one call between them, and no lock is held during the call:
 
@@ -3954,13 +4008,15 @@ The same function serves the outbox handler and the inquiry loop, so a message d
 | File | Content |
 |---|---|
 | `db/migrations/NNNN_payout_attempts.sql` | below |
-| `db/migrations/NNNN_identity_payout_settle_permission.sql` | `payout.settle` in the catalogue, granted to no role |
+| `db/migrations/NNNN_payout_pauses.sql` | below |
+| `db/migrations/NNNN_identity_payout_settle_permission.sql` | `payout.settle`, `payout.pause` and `payout.resume` in the catalogue, granted to no role |
 | `internal/payout/provider/provider.go` | the HTTP adapter |
 | `internal/payout/processor.go` | steps |
 | `internal/payout/outcome.go` | the transitions, one function each |
 | `internal/payout/sweep.go` | what was never sent; what is unknown |
 | `internal/payout/recheck.go` | what a restored database calls reserved |
-| `docs/runbooks/PAYOUTS.md` | one page: what `outcome_unknown` means and that nobody may end one by hand before P6; how to read a payout's attempts; the four conditions that need a person: `atlas.payout.unknown.oldest_age` above 3,600, `atlas.payout.overdue` or `atlas.payout.unsealable` above zero, any attempt with `contradiction`; that a payout older than seven days is asked about and no longer sent; what to do after a restore, below; that a quarantined `payout.submit` message needs nothing, because the sweep ends its payout |
+| `internal/payout/pause.go` | no new payout after a restore until people have looked |
+| `docs/runbooks/PAYOUTS.md` | one page: what `outcome_unknown` means and that nobody may end one by hand before P6; how to read a payout's attempts; the five conditions that need a person: `atlas.payout.unknown.oldest_age` above 3,600, `atlas.payout.overdue` or `atlas.payout.unsealable` above zero, any attempt with `contradiction`, `atlas.payout.paused` at 1; that a payout first sent more than 24 hours ago is asked about and no longer sent; what to do after a restore, below; that a quarantined `payout.submit` message needs nothing, because the sweep ends its payout |
 | tests | below |
 
 ```sql
@@ -4036,6 +4092,40 @@ GRANT SELECT ON atlas_payout.attempts TO atlas_reporting_read;
 ```
 
 `journal_id` may refer to the ledger because P3-1 granted `REFERENCES (journal_id)` to `atlas_migration`. The three status checks hold for every row P4-4 can have written: those are `funds_reserved` and `cancelled`, for which all the new columns are null.
+
+```sql
+-- file: db/migrations/NNNN_payout_pauses.sql
+-- While a row is open no payout is created (DECISIONS.md 9.10). A restored
+-- database has lost the payouts between restored_to and lost_until, and what
+-- the provider paid of them has to be looked at first.
+CREATE TABLE atlas_payout.pauses (
+    pause_id    uuid        NOT NULL,
+    restored_to timestamptz NOT NULL,  -- the last moment the restored data is known to hold
+    lost_until  timestamptz NOT NULL,  -- the lost system had paid nothing after this
+    created_at  timestamptz NOT NULL,
+    lifted_at   timestamptz,
+    lifted_by   uuid,                  -- who lifted it
+    approved_by uuid,                  -- the second person
+    evidence    text,                  -- which of the provider's records were compared
+    CONSTRAINT pauses_pkey PRIMARY KEY (pause_id),
+    CONSTRAINT pauses_restored_to_check CHECK (restored_to <= lost_until),
+    CONSTRAINT pauses_lifted_at_check CHECK (num_nulls(lifted_at, lifted_by, approved_by, evidence) IN (0, 4)),
+    CONSTRAINT pauses_approved_by_check CHECK (approved_by <> lifted_by),
+    CONSTRAINT pauses_evidence_check CHECK (evidence ~ '^[ -~]{8,200}$')
+);
+-- At most one pause is open.
+CREATE UNIQUE INDEX pauses_lifted_at_key ON atlas_payout.pauses (lifted_at) NULLS NOT DISTINCT
+    WHERE lifted_at IS NULL;
+
+-- The API obeys a pause and can neither make nor end one.
+GRANT SELECT ON atlas_payout.pauses TO atlas_api, atlas_reporting_read;
+GRANT SELECT, INSERT, UPDATE (restored_to, lost_until, lifted_at, lifted_by, approved_by, evidence)
+    ON atlas_payout.pauses TO atlas_worker;
+
+-- Lifting one asks whether the two people named are active staff.
+GRANT USAGE ON SCHEMA atlas_identity TO atlas_worker;
+GRANT SELECT (principal_id, principal_type, status) ON atlas_identity.principals TO atlas_worker;
+```
 
 ```go
 // file: internal/payout/provider/provider.go
@@ -4296,9 +4386,10 @@ const (
 	// inquiryBatch is how many payouts are asked about side by side.
 	inquiryBatch = 16
 	// sendAgainFor is how long after it was first sent a payout may be sent
-	// again when the provider says it has nothing. It is well inside the time
-	// for which the provider keeps a key: after that a repeat could pay twice.
-	sendAgainFor = 7 * 24 * time.Hour
+	// again when the provider says it has nothing (DECISIONS.md 9.9). A provider
+	// that has forgotten the key would pay a second time, and 24 hours is what
+	// real ones promise to remember.
+	sendAgainFor = 24 * time.Hour
 )
 
 var (
@@ -4331,13 +4422,14 @@ type Processor struct {
 	unknown    metric.Int64Gauge
 	oldest     metric.Int64Gauge // seconds
 	overdue    metric.Int64Gauge
+	paused     metric.Int64Gauge // 0 or 1
 }
 
 func NewProcessor(pool *pgxpool.Pool, now func() time.Time, authz *identity.Authorizer, l *ledger.Ledger, keys *OpeningKeys,
 	client *provider.Client, log *slog.Logger, meter metric.Meter,
 ) (*Processor, error) {
 	p := &Processor{pool: pool, now: now, authz: authz, ledger: l, keys: keys, provider: client, log: log}
-	var errs [5]error
+	var errs [6]error
 	p.attempts, errs[0] = meter.Int64Counter("atlas.payout.attempts",
 		metric.WithDescription("Requests to the payout provider, by kind and result."))
 	p.unsealable, errs[1] = meter.Int64Counter("atlas.payout.unsealable",
@@ -4348,6 +4440,8 @@ func NewProcessor(pool *pgxpool.Pool, now func() time.Time, authz *identity.Auth
 		metric.WithDescription("How long ago the oldest payout without an outcome was sent."))
 	p.overdue, errs[4] = meter.Int64Gauge("atlas.payout.overdue",
 		metric.WithDescription("Payouts that were never sent and whose money should have been given back."))
+	p.paused, errs[5] = meter.Int64Gauge("atlas.payout.paused",
+		metric.WithDescription("1 while no payout may be created because the database was restored, otherwise 0."))
 	if err := errors.Join(errs[:]...); err != nil {
 		return nil, fmt.Errorf("register payout metrics: %w", err)
 	}
@@ -4896,7 +4990,8 @@ func (p *Processor) expire(ctx context.Context, tx pgx.Tx, payout ID) (bool, err
 }
 
 // Measure records how many payouts were sent and have no outcome, how old the
-// oldest is, and how many the sweep should have ended a minute ago.
+// oldest is, how many the sweep should have ended a minute ago, and whether new
+// ones are refused.
 func (p *Processor) Measure(ctx context.Context) error {
 	var (
 		count, overdue int64
@@ -4906,13 +5001,21 @@ func (p *Processor) Measure(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("measure open payouts: %w", err)
 	}
-	var age int64
+	stopped, err := isPaused(ctx, p.pool)
+	if err != nil {
+		return err
+	}
+	var age, paused int64
+	if stopped {
+		paused = 1
+	}
 	if oldest != nil {
 		age = int64(p.now().Sub(*oldest) / time.Second)
 	}
 	p.unknown.Record(ctx, count)
 	p.oldest.Record(ctx, age)
 	p.overdue.Record(ctx, overdue)
+	p.paused.Record(ctx, paused)
 	return nil
 }
 ```
@@ -4960,11 +5063,208 @@ func Recheck(ctx context.Context, tx pgx.Tx, authz *identity.Authorizer, l *ledg
 }
 ```
 
-**After a restore,** `docs/runbooks/PAYOUTS.md` says, in this order, with every API and worker process of the lost system stopped: restore and verify; `dbctl check-payout-keys`; `dbctl recheck-payouts`; then start the worker and the API. The worker and the API are not started while the command names a payout it could not take: its hold does not match it, and a person has to look first. A payout whose cancellation was lost with the end of the log is reserved again and will be paid: the runbook says to expect a customer who reports that.
+A payout that `Recheck` has taken counts as first sent when it was created. If the restore happened more than 24 hours after that, a "not found" about it is not followed by a second submission (D-42): it stays `outcome_unknown`, with its money set aside, until the settlement file or an answer ends it.
+
+```go
+// file: internal/payout/pause.go
+
+// pauseLock is taken shared by every transaction that creates a payout and
+// exclusively by one that begins or ends a pause (sql.md §5). It is held until
+// the transaction ends.
+const pauseLock = 7238005
+
+var (
+	// ErrPaused reports that no payout may be created, because the database was
+	// restored and what the provider paid since the backup is not known yet.
+	ErrPaused = errors.New("payout: payouts are paused after a restore")
+	// ErrNotPaused reports that there is no pause to lift.
+	ErrNotPaused = errors.New("payout: payouts are not paused")
+	// ErrTwoPeople reports a pause that was not lifted by two different active
+	// members of staff.
+	ErrTwoPeople = errors.New("payout: lifting a pause takes two different active members of staff")
+	// ErrEvidence reports a lift that does not say what was compared.
+	ErrEvidence = errors.New("payout: the evidence must be 8 to 200 printable ASCII characters")
+	// ErrRestorePoint reports a restore point that lies in the future.
+	ErrRestorePoint = errors.New("payout: the restore point is in the future")
+)
+
+const (
+	sharePause  = `SELECT pg_advisory_xact_lock_shared($1)`
+	takePause   = `SELECT pg_advisory_xact_lock($1)`
+	selectPause = `
+		SELECT pause_id, restored_to, lost_until
+		FROM atlas_payout.pauses
+		WHERE lifted_at IS NULL`
+	anyPause    = `SELECT EXISTS (SELECT FROM atlas_payout.pauses WHERE lifted_at IS NULL)`
+	insertPause = `
+		INSERT INTO atlas_payout.pauses (pause_id, restored_to, lost_until, created_at)
+		VALUES ($1, $2, $3, $3)`
+	widenPause = `
+		UPDATE atlas_payout.pauses
+		SET restored_to = LEAST(restored_to, $2), lost_until = GREATEST(lost_until, $3)
+		WHERE pause_id = $1`
+	liftPause = `
+		UPDATE atlas_payout.pauses
+		SET lifted_at = $2, lifted_by = $3, approved_by = $4, evidence = $5
+		WHERE pause_id = $1 AND lifted_at IS NULL`
+)
+
+type pauseKind struct{}
+
+func (pauseKind) Prefix() string { return "pau" }
+
+// PauseID identifies a pause.
+type PauseID = id.ID[pauseKind]
+
+// Pause is the time after a restore in which no payout is created.
+type Pause struct {
+	ID         PauseID
+	RestoredTo time.Time // the last moment the restored data is known to hold
+	LostUntil  time.Time // the lost system had paid nothing after this
+}
+
+func (p Pause) resource() identity.Resource {
+	return identity.Resource{Type: "payout_pause", ID: p.ID.Bytes()}
+}
+
+// mayCreate reports whether payouts may be created, and keeps the answer true
+// until the transaction ends. The lock and the read are two statements: a
+// statement that waited for the lock would still see what was there before.
+func mayCreate(ctx context.Context, tx pgx.Tx) (bool, error) {
+	if _, err := tx.Exec(ctx, sharePause, pauseLock); err != nil {
+		return false, fmt.Errorf("lock payout pause: %w", err)
+	}
+	stopped, err := isPaused(ctx, tx)
+	return !stopped, err
+}
+
+func isPaused(ctx context.Context, db pg.DB) (bool, error) {
+	var stopped bool
+	if err := db.QueryRow(ctx, anyPause).Scan(&stopped); err != nil {
+		return false, fmt.Errorf("read payout pause: %w", err)
+	}
+	return stopped, nil
+}
+
+func lockOpenPause(ctx context.Context, tx pgx.Tx) (Pause, error) {
+	if _, err := tx.Exec(ctx, takePause, pauseLock); err != nil {
+		return Pause{}, fmt.Errorf("lock payout pause: %w", err)
+	}
+	var p Pause
+	err := tx.QueryRow(ctx, selectPause).Scan(&p.ID, &p.RestoredTo, &p.LostUntil)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Pause{}, ErrNotPaused
+	}
+	if err != nil {
+		return Pause{}, fmt.Errorf("load payout pause: %w", err)
+	}
+	return p, nil
+}
+
+// PauseAfterRestore stops the creation of payouts in a database that was
+// restored to the moment restoredTo. It waits for the payouts being created at
+// this moment; none is created once it has committed. When payouts are paused
+// already it widens that pause, so running it twice, or restoring twice, leaves
+// one pause over everything that was lost.
+func PauseAfterRestore(ctx context.Context, tx pgx.Tx, authz *identity.Authorizer, restoredTo, at time.Time) error {
+	if restoredTo.After(at) {
+		return ErrRestorePoint
+	}
+	p, err := lockOpenPause(ctx, tx)
+	fresh := errors.Is(err, ErrNotPaused)
+	if err != nil && !fresh {
+		return err
+	}
+	if fresh {
+		p.ID = id.New[pauseKind]()
+	}
+	allowed, err := authz.Require(ctx, tx, identity.System(), identity.PayoutPause, p.resource())
+	if err != nil {
+		return err
+	}
+	statement := widenPause
+	if fresh {
+		statement = insertPause
+	}
+	if _, err := tx.Exec(ctx, statement, p.ID, restoredTo, at); err != nil {
+		return fmt.Errorf("pause payouts: %w", err)
+	}
+	return allowed.Audit(ctx, tx, at)
+}
+
+// Lift is the input to Resume.
+type Lift struct {
+	By       identity.PrincipalID
+	Approver identity.PrincipalID // the second person
+	Evidence string               // which of the provider's records were compared
+}
+
+var evidence = regexp.MustCompile(`^[ -~]{8,200}$`)
+
+// Resume ends the pause, so that payouts can be created again. It believes the
+// caller about who the two people are, and checks only that they are two and
+// that both are active staff.
+func Resume(ctx context.Context, tx pgx.Tx, authz *identity.Authorizer, cmd Lift, at time.Time) (Pause, error) {
+	if !evidence.MatchString(cmd.Evidence) {
+		return Pause{}, ErrEvidence
+	}
+	p, err := lockOpenPause(ctx, tx)
+	if err != nil {
+		return Pause{}, err
+	}
+	allowed, err := authz.Require(ctx, tx, identity.System(), identity.PayoutResume, p.resource())
+	if err != nil {
+		return Pause{}, err
+	}
+	if cmd.By == cmd.Approver {
+		return Pause{}, ErrTwoPeople
+	}
+	for _, person := range []identity.PrincipalID{cmd.By, cmd.Approver} {
+		active, err := identity.ActiveStaff(ctx, tx, person)
+		if err != nil {
+			return Pause{}, err
+		}
+		if !active {
+			return Pause{}, ErrTwoPeople
+		}
+	}
+	if _, err := tx.Exec(ctx, liftPause, p.ID, at, cmd.By, cmd.Approver, cmd.Evidence); err != nil {
+		return Pause{}, fmt.Errorf("lift payout pause: %w", err)
+	}
+	return p, allowed.Audit(ctx, tx, at)
+}
+```
+
+**The pause is a row and a lock, and each does what the other cannot.** The row outlives every process. The lock closes the gap between reading the row and committing the payout: without it a payout that had read "not paused" could commit after the pause did. Creations share the lock, so they do not wait for each other. The API's role cannot lock the row itself, because it may not update it (P3-1 found the same of a wallet's row).
+
+**Until P6 two names are a record, not a proof.** `dbctl` runs with the worker's database password and signs nobody in. Whoever holds that password can write any two names of active staff, as they could write the row itself. What the command adds is that one person cannot lift a pause by oversight, and that the row says who answers for it. P6 lifts a pause by an approval, with a purpose, a step-up and two people who have signed in, and takes this command away. P4 also has no settlement files, so before P5 the evidence is the provider's own list of payments, compared by hand.
+
+**After a restore,** `docs/runbooks/PAYOUTS.md` says, in this order, with every API and worker process of the lost system stopped:
+
+1. Restore and verify. Write down the restore point: the target time the restore was given, or, when it ran to the end of the log, `SELECT pg_last_xact_replay_timestamp()` on the restored server before it is restarted. In doubt take an earlier moment, never a later one: an interval that is too long costs work, and one that is too short hides a payment.
+2. `dbctl check-payout-keys`.
+3. `dbctl recheck-payouts -restored-to <the restore point, RFC 3339>`. It pauses payouts first and then takes every reserved payout for one that may have been sent.
+4. Start the worker and the API. They are not started while step 3 names a payout it could not take: its hold does not match it, and a person has to look first. Everything works except creating a payout. `atlas.payout.paused` is 1.
+5. Get the provider's settlement evidence for the interval the command printed, and compare it with `atlas_payout.payouts`. A payment the provider made and Atlas does not have is a payout that was lost. It is written down for a person with its reference and amount, and its customer is told not to send it again. It is not entered by hand: from P5 on the settlement file books it as an exception.
+6. Two people agree that the interval is covered. `dbctl resume-payouts -by <usr_…> -approver <usr_…> -evidence "<file name and date, or its SHA-256>"`.
+
+The runbook also says three things to expect. A payout whose cancellation was lost with the end of the log is reserved again and will be paid. A request refused during the pause keeps that answer under its key for a day, so a customer who still wants to pay sends it as a new payment. And lifting the pause does not make a repeat harmless: an app that sends a lost payout again under a new key afterwards is paid again, which is why step 5 tells the customers first.
 
 **Modify**
 
-- `internal/payout/create.go`: the payout and the message that sends it commit together. Between the audit entry and the last `return`:
+- `internal/payout/create.go`: two things. First, directly after `authorizedWallet` and before the beneficiary is locked:
+
+  ```go
+  	open, err := mayCreate(ctx, tx)
+  	if err != nil {
+  		return Payout{}, err
+  	}
+  	if !open {
+  		return Payout{}, allowed.Refuse(ErrPaused)
+  	}
+  ```
+
+  Second, the payout and the message that sends it commit together. Between the audit entry and the last `return`:
 
   ```go
   	payload, err := json.Marshal(submitMessage{PayoutID: p.ID})
@@ -5043,8 +5343,20 @@ func Recheck(ctx context.Context, tx pgx.Tx, authz *identity.Authorizer, l *ledg
   - an inquiry loop: on each tick, once a second, it calls `InquireDue` until that returns fewer than sixteen, and logs an error once with `pg.Redact`;
   - a sweep loop: on each tick, every five seconds, `ExpireDue`, then `Measure`, also when `ExpireDue` failed.
   Both loops take their ticks from a channel, as P3-4's does, and both end before the pool closes. Any number of workers may run them: a claim skips locked rows, and the sweep looks at each payout again under its lock.
-- `cmd/dbctl`: `recheck-payouts`, as the worker role like P4-2's two commands. It opens the ledger, calls `payout.Recheck` in one `pg.InTx` after another, each time with the identifier the last one returned, until that is zero, and prints how many payouts will be asked about. A payout that fails is printed with its redacted error and passed over, and the exit code is then 1; an error without an identifier ends the command. A second run prints 0. `Taskfile.yml`: `payout:recheck`.
-- `internal/identity/permissions.go`: `PayoutSettle Permission = "payout.settle"`, kind system only. The three matrix tests gain it.
+- `internal/identity/principal.go`, or whichever file reads `atlas_identity.principals` after R4: one function, with this comment:
+
+  ```go
+  // ActiveStaff reports whether principal is an active workforce principal. It
+  // does not authorize and does not look at roles.
+  func ActiveStaff(ctx context.Context, db pg.DB, principal PrincipalID) (bool, error)
+  ```
+
+  It selects `EXISTS` by `principal_id`, `principal_type = 'workforce'` and `status = 'active'`, the three columns the worker's role may read.
+- `cmd/api/internal/server/errors.go`: `payout.ErrPaused` → 409 `PAYOUTS_PAUSED`, not retryable.
+- `.agents/skills/atlas-house-rules/references/sql.md` §5: the row "`7238005` | `payout` (P4-6) | creating a payout, shared; beginning or ending a pause, exclusive". `7238004` is left free: P6-7 names it.
+- `cmd/dbctl`: `resume-payouts`, as the worker role, with the flags `-by`, `-approver` and `-evidence`, all required. It calls `payout.Resume` in one `pg.InTx` and prints the interval that was lost and the two identifiers. Any error leaves the pause as it was and gives exit code 1. `Taskfile.yml`: `payout:resume`.
+- `cmd/dbctl`: `recheck-payouts`, as the worker role like P4-2's two commands. The flag `-restored-to`, an RFC 3339 time, is required, so that nobody runs the recheck and forgets the pause. The command first calls `payout.PauseAfterRestore` in a transaction of its own and prints the interval; if that fails nothing else is done and the exit code is 1. Then it opens the ledger, calls `payout.Recheck` in one `pg.InTx` after another, each time with the identifier the last one returned, until that is zero, and prints how many payouts will be asked about. A payout that fails is printed with its redacted error and passed over, and the exit code is then 1; an error without an identifier ends the command. A second run prints 0. `Taskfile.yml`: `payout:recheck`.
+- `internal/identity/permissions.go`: `PayoutSettle Permission = "payout.settle"`, `PayoutPause` "payout.pause" and `PayoutResume` "payout.resume", kind system only. The three matrix tests gain them.
 - `internal/layout_test.go`: `payout: {identity, ledger, wallet, payout/provider}` and `payout/provider: {}`.
 - `internal/platform/pgtest/template.go`: a copy of a database as a restored backup would be.
 
@@ -5093,10 +5405,10 @@ func Recheck(ctx context.Context, tx pgx.Tx, authz *identity.Authorizer, l *ledg
   ```
 
   The check itself is `dbctl check-payout-keys` against a database it can reach: P4-2 test 13, and the runbook before a restored system starts.
-- `db/db_test.go` `TestRolePrivileges`: the grants above. `atlas_api` gains nothing in this slice except that its `SELECT` on `payouts` covers the new columns; an `INSERT` or `UPDATE` of any of them is `42501`.
+- `db/db_test.go` `TestRolePrivileges`: the grants above. `atlas_api` gains nothing in this slice except that its `SELECT` on `payouts` covers the new columns; an `INSERT` or `UPDATE` of any of them is `42501`. It may read `pauses` and nothing more.
 - `docs/engineering/DECISIONS.md` is not changed. `docs/engineering/STATUS.md` names the runbook.
 
-**Lock order of a step** the payout, then the ledger's rows through one call (`CommitPayout`, `UncommitPayout`, `CapturePayout` or `ReleasePayout`). The system actor holds no grant, so there is no grant lock to take first. `wallet.Find` reads without a lock.
+**Lock order of a step** the payout, then the ledger's rows through one call (`CommitPayout`, `UncommitPayout`, `CapturePayout` or `ReleasePayout`). The system actor holds no grant, so there is no grant lock to take first. `wallet.Find` reads without a lock. **Of `Create`**, from this slice on: the grant, the pause (shared), the beneficiary, the quote, the balance row. **Of a pause and its end**: the pause lock alone.
 
 **A bet: no circuit breaker.** While the provider is down, every payout in flight is asked about at most once in ten minutes, and a payout that was not sent is tried ten times in 13.5 minutes and then given back. If `atlas.payout.attempts` with result `not_sent` ever exceeds 50 a second for a minute, add one: a value in the `Processor` that skips `advance` for 30 seconds after 20 results in a row without a connection. It would be the worker's own memory and would decide nothing about any payout.
 
@@ -5122,7 +5434,7 @@ The provider is the simulator's handler (`internal/simulator`, P4-5) in an `http
 9. `TestEveryScenarioEndsAsItsTableSays` — one subtest for each code 0 to 20, with the amount `1000000` plus the code and the end the table of P4-5 names: status, failure category, balance, number of records at the simulator (one) and of journals (one or none). A payout that must not end is still `outcome_unknown` after 50 rounds, with its money held. This is PHASE-07 test 13, 15 and 18.
 10. `TestADeclinedPayoutGivesTheFeeBackToo` — `1000001`: `failed`, `destination_rejected`; available is `10000000` again; the hold is `released`; no journal.
 11. `TestATimeoutIsNotAFailure` — `1000002`: after the submission `outcome_unknown`, held `1002502`, `failure_category` absent, the message processed; the simulator got one submission; after one inquiry `completed`. (PHASE-07 test 1, ADV-TRF-001.)
-12. `TestALostSubmissionIsSentAgainUnderTheSameKey` — `1000003`: submission, inquiry (`not_found`), submission, in that order in `attempts`, both submissions with one key; one record. `TestAPayoutIsNotSentAgainAfterSevenDays` — after the `not_found` the clock moves to one microsecond before seven days from `submitted_at`: the next step is a submission. The same at seven days: it is an inquiry, and so is every later one; the payout stays `outcome_unknown` with its money held. `TestAPayoutIsSentOnlyWithItsMoneyBehindIt` — four payouts, each changed by `atlas_api` with its own rights before the message is handled: one inserted for a hundred times what its hold reserves, one over the hold of another payout, one from another wallet than its hold's, and a cancelled one set back to `funds_reserved`. `Submit` returns an error each time, the simulator got nothing, and there is no attempt.
+12. `TestALostSubmissionIsSentAgainUnderTheSameKey` — `1000003`: submission, inquiry (`not_found`), submission, in that order in `attempts`, both submissions with one key; one record. `TestAPayoutIsNotSentAgainAfterADay` — after the `not_found` the clock moves to one microsecond before 24 hours from `submitted_at`: the next step is a submission. The same at 24 hours exactly: it is an inquiry, and so is every later one; the payout stays `outcome_unknown` with its money held. `TestAPayoutIsSentOnlyWithItsMoneyBehindIt` — four payouts, each changed by `atlas_api` with its own rights before the message is handled: one inserted for a hundred times what its hold reserves, one over the hold of another payout, one from another wallet than its hold's, and a cancelled one set back to `funds_reserved`. `Submit` returns an error each time, the simulator got nothing, and there is no attempt.
 13. `TestAWorkerThatDiesAnywhereSendsOnce` — a table of the points where it dies, each made by calling `begin`, the client and `record` separately and dropping what follows: before `begin` commits; after it; after the provider accepted; after `record`, before the message is settled. Then the clock moves 16 seconds and a new `Processor` handles the message again and runs the loop: one record at the simulator, one journal, `completed`. For the second and the third the first request after the restart is an inquiry. (PHASE-07 test 8, ADV-TRF-010.)
 14. `TestAMessageDeliveredTwiceConcurrentlySendsOnce` — eight goroutines handle one message: the simulator got one submission; the seven others return `errInFlight` or nil; one journal. `TestSubmitAndInquireOverlapConcurrently` — with the submission held by the server, `InquireDue` at 14 seconds asks nothing and at 16 seconds asks once; then the held answer arrives: one journal, both attempts finished. `TestALateNotSentLeavesTheOutcomeUnknown` — `begin` of a submission; at 16 seconds an inquiry finishes without a connection; then the submission's `not_sent` is recorded: no error, both attempts finished, still `outcome_unknown`; with the provider back it is `completed`.
 15. `TestAnUnreachableProviderLeavesThePayoutReserved` — a closed port: `funds_reserved`, version 3, `submitted_at` null, the attempt `not_sent`, and the handler returned an error; the same message with the provider back: `completed`. While it is reserved it can be cancelled.
@@ -5135,7 +5447,7 @@ The provider is the simulator's handler (`internal/simulator`, P4-5) in an `http
 22. `TestInquiriesSlowDownAndNeverStop` — scenario 8 for 40 rounds: the waits are within a tenth of 5, 10, 20, 40, 80, 160, 320 and then 600 seconds; after 40 rounds and after 30 days it is still `outcome_unknown`; its version is 3 throughout. With `Retry-After: 30` the first wait is at least 30 seconds.
 23. `TestAnAccountNumberThatDoesNotOpenIsNotSent` — without opening key 1, and with one byte of the payout's sealed value changed: the handler returns `ErrKeyMissing` and `ErrSealBroken`, the payout is still `funds_reserved` without an attempt, the simulator got nothing, `atlas.payout.unsealable` counted one with each reason. With the key back it is sent.
 24. `TestTheNumberSentIsTheOneConfirmed` — the beneficiary is deactivated and the same account saved again, and the keys are re-sealed, between creation and submission: the server receives `0123456789`.
-25. `TestARestoredBackupPaysOnce` — the database is cloned (`Clone`) after `begin` and before `record`; in the original the payout then completes. A new worker on the clone, with the same simulator, inquires and completes it there: one record at the simulator, one journal in the clone, `Verify` clean in both. (PHASE-03 test 23, ADV-DR-001.) `TestARestoredReservationIsAskedAboutFirst` — two payouts are created and the database is cloned; in the original the first is sent and completes. On the clone `Recheck` runs until it returns the zero identifier: both are `submitted` with one unfinished submission, their owner's cancellation is `ErrStateConflict`, `ExpireDue` an hour later ends none. The worker on the clone then asks about both first: the first completes without a second record, the second is sent and completes. A reserved payout whose hold has ended is returned with an error and unchanged, and the next call goes past it. A second run finds none.
+25. `TestARestoredBackupPaysOnce` — the database is cloned (`Clone`) after `begin` and before `record`; in the original the payout then completes. A new worker on the clone, with the same simulator, inquires and completes it there: one record at the simulator, one journal in the clone, `Verify` clean in both. (PHASE-03 test 23, ADV-DR-001.) `TestARestoredReservationIsAskedAboutFirst` — two payouts are created and the database is cloned; in the original the first is sent and completes. On the clone `Recheck` runs until it returns the zero identifier: both are `submitted` with one unfinished submission, their owner's cancellation is `ErrStateConflict`, `ExpireDue` an hour later ends none. The worker on the clone then asks about both first: the first completes without a second record, the second is sent and completes. A reserved payout whose hold has ended is returned with an error and unchanged, and the next call goes past it. A second run finds none. `TestAPayoutRecheckedAfterADayIsOnlyAskedAbout` — one reserved payout that was never sent, rechecked 24 hours after it was created: the provider answers `not_found`, nothing is submitted, and it stays `outcome_unknown` with its money held. `TestALostPayoutIsNotPaidAgainWhilePaused` — the database is cloned; in the original a payout is created and paid. On the clone, paused, the same request under the same idempotency key is `ErrPaused`: one record at the simulator, no payout in the clone.
 26. `TestRandomFaultsNeverLoseMoneyProperty` — 200 payouts with amounts from a fixed seed over all 21 scenarios, two processors, each of which drops its work after `begin` or before `record` once in ten times; the clock moves until only scenarios 8 and 18 are open: for every payout the simulator accepted, exactly one journal; for every other, none; `provider_payable` equals the sum of what completed, `fee_revenue` the sum of their fees; held equals what is still open.
 27. `TestTimeoutsLeaveNoGoroutineBehind` — 200 submissions of scenario 2, sixteen at a time; the client's idle connections are closed; `runtime.NumGoroutine` returns to within five of what it was, polled with a deadline. (PHASE-07 test 7.)
 28. `TestPayoutLogsCarryNoSecret` — tests 9 and 23 run with the log captured at `debug`: no account number, no secret, no provider text (`forged` of scenario 20), and no line that is not one JSON object.
@@ -5150,18 +5462,26 @@ The provider is the simulator's handler (`internal/simulator`, P4-5) in an `http
 
 33. `BenchmarkSettlePayout` — one payout from message to journal against a server that accepts at once. Not gated.
 
+The pause. 34 to 36 are in `internal/payout`, 37 in `cmd/api/internal/server`, 38 in `cmd/dbctl`:
+
+34. `TestNoPayoutIsCreatedWhilePaused` — after `PauseAfterRestore`, `Create` is `ErrPaused`, a `*identity.RefusedError` whose target is the wallet; there is no payout and no hold, and the quote is not used. A quote is still given; a reserved payout can still be cancelled; one that was submitted completes. `Measure` records `atlas.payout.paused` 1. After `Resume` the same quote, still in its five minutes, makes a payout, and the gauge is 0.
+35. `TestAPauseWaitsForPayoutsCreatedConcurrently` — a creation is held open inside its transaction; a pause begun then has not returned; the creation commits, the pause follows, and the next creation is `ErrPaused`. Then twenty rounds of eight creations against one pause: the number of payouts read when the pause has returned is the number at the end of the round.
+36. `TestAPauseIsLiftedByTwoMembersOfStaff` — table, each leaving the pause open: the same person twice; an identifier nobody has; a merchant's principal; a disabled workforce principal (`ErrTwoPeople`); evidence of 7 characters, of 201, and with a newline (`ErrEvidence`). With two active ones it is lifted, the row holds both, the evidence and the clock's time, and a second `Resume` is `ErrNotPaused`. The audit trail holds one `payout.pause` and one `payout.resume` by the system actor, naming the pause. `TestPausingTwiceLeavesOnePause` — restore points 10:00 and then 09:00, run at 11:00 and 12:00: one open row, from 09:00 to 12:00; a restore point after the clock's time is `ErrRestorePoint`. `TestTheAPICannotEndAPause` — as `atlas_api`, `INSERT`, `UPDATE` of each column and `DELETE` on `pauses` are `42501`; as `atlas_worker`, `DELETE` is.
+37. `TestAPauseHoldsInEveryProcess` — two handlers over one database; the pause is made by the worker's role: both answer 409 `PAYOUTS_PAUSED` with `retryable` false and no `Retry-After`, each with one `refused` audit entry that names the wallet. A third handler, built afterwards, answers the same. After `Resume` the first key still gives its stored 409, and a new key gives 202.
+38. `TestRecheckPausesFirst` — without `-restored-to`, and with a time in the future: exit code not 0, no pause, and the reserved payout is as it was. With one: the pause is open and the payout `submitted`; a payout the recheck passes over leaves the pause open and the exit code 1. `TestResumePayoutsCommand` — a missing flag, one person twice: exit code not 0 and still paused; then lifted, and the output names the interval and both people.
+
 **Steps**
 
 1. `pgtest.Clone` with test 30. The outbox metrics with test 29.
 2. `provider.go` with tests 1–7.
 3. The migration, the permission. `outcome.go`, `processor.go` with tests 8, 10–12, then 13–20.
-4. `sweep.go` with tests 21 and 22. `recheck.go`, its command and test 25. Then tests 9, 23, 24, 26–28.
+4. `sweep.go` with tests 21 and 22. `recheck.go`, `pause.go`, their two commands and tests 25 and 34–38. Then tests 9, 23, 24, 26–28.
 5. The worker with test 31, the message in `Create`, the API with test 32, the runbook. Deploy order in the pull request's text: migration, worker, API, because a worker without the handler quarantines the message.
 6. Run the concurrency tests twenty times.
 
-**Accept** `task check`; `task test:db`; `task test:db:repeat PKG=./internal/payout RUN=Concurrently`; `task db:drill`; by hand with `task up`, `run:api`, `run:worker` and `run:simulator`: a payout of NGN 10,000.00 completes in about a second; one of 10,000.02 shows `outcome_unknown` for about fifteen seconds and then completes; one of 10,000.01 fails and the balance is what it was; stop the simulator, create one, start it within a minute and see it complete.
+**Accept** `task check`; `task test:db`; `task test:db:repeat PKG=./internal/payout RUN=Concurrently`; `task db:drill`; by hand with `task up`, `run:api`, `run:worker` and `run:simulator`: a payout of NGN 10,000.00 completes in about a second; one of 10,000.02 shows `outcome_unknown` for about fifteen seconds and then completes; one of 10,000.01 fails and the balance is what it was; stop the simulator, create one, start it within a minute and see it complete; run `recheck-payouts` with the time of a minute ago, see a new payout refused with `PAYOUTS_PAUSED`, lift the pause with two seeded members of staff, and see one made.
 
-**Do not** call the provider inside a transaction, treat a timeout as a decline, fail a payout by its age once it was sent, send under a second key, retry a call inside the client, follow a redirect, store or log an answer's body, add a callback, an event, a second provider, or a way to set a status by hand. Do not send without a committed hold. Do not add a sweeper to the ledger: only the payout knows whether its hold may expire.
+**Do not** call the provider inside a transaction, treat a timeout as a decline, fail a payout by its age once it was sent, send under a second key, retry a call inside the client, follow a redirect, store or log an answer's body, add a callback, an event, a second provider, or a way to set a status by hand. Do not send without a committed hold. Do not add a sweeper to the ledger: only the payout knows whether its hold may expire. Do not keep the pause in configuration, in Redis or in memory, let it end by itself after a time, answer it with a 503, or stop anything else with it. Do not enter a lost payout by hand.
 
 **Commit** `payout: submit to the provider and settle every outcome by evidence`
 
@@ -5600,7 +5920,8 @@ export function useCancelPayout() {
   | `BENEFICIARY_COOLING_OFF` | "This bank account is too new to be paid." and the time it can be paid from; the list is read again |
   | `BENEFICIARY_NOT_ACTIVE` | "This bank account was removed." and the first step |
   | `INSUFFICIENT_AVAILABLE_BALANCE` | "This wallet does not have enough available for the amount and the fee." |
-  | `TRANSACTION_LIMIT_EXCEEDED` | "This is above what this wallet may pay out right now." |
+  | `TRANSACTION_LIMIT_EXCEEDED` | "This is above what this wallet may send or pay out right now." |
+  | `PAYOUTS_PAUSED` | "Payments to banks are paused while we check recent ones with the bank. This payment was not made. If you had sent it before, do not send it again: it may already have been paid." |
   | `STEP_UP_REQUIRED` | the dialog, for `payout.create`: "Sending to a bank needs you to verify it's you. After you verify, you will come back to this page: enter the payment again within five minutes." |
   | `WALLET_FROZEN`, `VALIDATION_FAILED`, the two CSRF codes, anything else | as P3-5 |
 
@@ -5645,21 +5966,776 @@ export function useCancelPayout() {
 **Commit** `web: pay a bank account and follow the payment`
 
 ---
+## P4-8 · Notice of a new bank account
+
+**Goal** When a bank account is saved, the people who can stop a fraud are told while it cannot be paid yet, and a mail service that is down never keeps an account from being saved or a notice from being sent later.
+
+**Needs** P4-2, P4-5, P4-6; the journey needs P4-7.
+
+**Read first** `DECISIONS.md` 3.5, 3.18, 6.15, 8.1…8.6; `go.md` G-14…G-33, §11; `sql.md` §1, §3; `testing.md` §3; `CreateBeneficiary` (P4-2); `internal/payout/provider/provider.go` and the changes to `cmd/worker` (P4-6); `internal/simulator/server.go` (P4-5); R2-8; the role grants of R4-3.
+
+**Contract first** Nothing changes. The PRD has no operation for reading notices, and D-40 asks for none. `EVENT_CATALOG.md` and `asyncapi.yaml` do not change either: `notice.deliver` is work for this program's own worker, like `payout.submit`, and not an event that something else may subscribe to.
+
+**How a notice travels**
+
+1. `payout.Service.CreateBeneficiary` calls `notification.BeneficiarySaved` in its own transaction. That writes one notice, one delivery for each person who is told, and one outbox message for each delivery. All of it commits with the beneficiary or not at all.
+2. The worker takes a message, looks at who the recipient is *now*, writes the text, and gives it to the mail service under the delivery's identifier as the key.
+3. It records `sent`. A worker that dies between 2 and 3 sends again under the same key, and the mail service keeps one message.
+
+Each person has a delivery of their own, so one that fails does not send the others' again.
+
+**Who is told** is decided when the account is saved: every active member whose role grants `beneficiary.notice`, and the member who saved it. It is decided from the grants and not from the name of a role (`DECISIONS.md` 3.5). At delivery it is checked again: a person who is no longer an active member of that organization, or who was told because of a permission that their role no longer grants, is skipped, and the delivery says so.
+
+**What the mail service promises.** It is the simulator process, at paths of its own and with a secret of its own, because it stands for another company than the payout provider.
+
+| Request | Answer |
+|---|---|
+| `POST /mail` with `Idempotency-Key` and the body `{"recipient", "subject", "text"}`; `recipient` is a principal's identifier | `202`. The same key again is `202` and changes nothing, whatever the body says: the first message under a key is the message |
+| `GET /mail?recipient=usr_…` | `200 {"data": [{"recipient", "subject", "text", "requests", "received_at"}]}`, oldest first, at most 100; `requests` is how often its key was sent. It is there for tests and for a person at a development stack |
+
+The service answers for a mailbox and never says which address it has: there is none to show or to mask, because Atlas does not send one and the simulator invents none. The process runs only where `ATLAS_ENV` is `local` or `test` (P4-5), so nobody can list messages anywhere else. In any other environment `ATLAS_MAIL_URL` would name a real service with the same interface. None exists, and nothing in this project sends a real email.
+
+**Create**
+
+| File | Content |
+|---|---|
+| `db/migrations/NNNN_notification.sql` | below |
+| `db/migrations/NNNN_simulator_mail.sql` | below |
+| `db/migrations/NNNN_identity_notice_permissions.sql` | `beneficiary.notice` for `customer_self`, `merchant_admin` and `merchant_security_admin`; `notice.deliver` and `notice.resend` in the catalogue, granted to no role |
+| `internal/identity/recipients.go` | who may be told, and what they are called |
+| `internal/notification/notification.go` | the record |
+| `internal/notification/deliver.go` | the worker's half |
+| `internal/notification/mail.go` | the client of the mail service |
+| `internal/simulator/mail.go` | the mail service |
+| `docs/runbooks/NOTICES.md` | one page: what a notice is; that `atlas.notice.undelivered` above zero means somebody has not been told of a new bank account; to look first at whether the mail service answers, then to run `dbctl resend-notices`, and that running it twice sends nobody a second message; that a quarantined `notice.deliver` message is left as it is, because the command makes a new one |
+| tests | below |
+
+```sql
+-- file: db/migrations/NNNN_notification.sql
+CREATE SCHEMA atlas_notification AUTHORIZATION atlas_migration;
+REVOKE ALL ON SCHEMA atlas_notification FROM PUBLIC;
+GRANT USAGE ON SCHEMA atlas_notification TO atlas_api, atlas_worker, atlas_reporting_read;
+
+-- Something an organization is told. The text is written when it is sent; this
+-- is what it is written from. An account number is here as four digits only.
+CREATE TABLE atlas_notification.notices (
+    notice_id        uuid        NOT NULL,
+    owner_id         uuid        NOT NULL,  -- the organization that is told
+    kind             text        NOT NULL,
+    subject_id       uuid        NOT NULL,  -- the beneficiary
+    actor_id         uuid        NOT NULL,  -- the member who saved it
+    institution_name text        NOT NULL,
+    account_last4    text        NOT NULL,
+    payable_from     timestamptz NOT NULL,
+    created_at       timestamptz NOT NULL,  -- when the beneficiary was saved
+    CONSTRAINT notices_pkey PRIMARY KEY (notice_id),
+    CONSTRAINT notices_kind_subject_id_key UNIQUE (kind, subject_id),
+    CONSTRAINT notices_kind_check CHECK (kind IN ('beneficiary_saved')),
+    CONSTRAINT notices_institution_name_check CHECK (char_length(institution_name) BETWEEN 1 AND 100),
+    CONSTRAINT notices_account_last4_check CHECK (account_last4 ~ '^[0-9]{4}$'),
+    CONSTRAINT notices_payable_from_check CHECK (payable_from >= created_at)
+);
+
+-- One person who is to be told. It ends once, as sent or as skipped.
+CREATE TABLE atlas_notification.deliveries (
+    delivery_id  uuid        NOT NULL,
+    notice_id    uuid        NOT NULL,
+    recipient_id uuid        NOT NULL,  -- a principal; no address is stored
+    created_at   timestamptz NOT NULL,
+    outcome      text,                  -- NULL while it is still to be done
+    ended_at     timestamptz,
+    CONSTRAINT deliveries_pkey PRIMARY KEY (delivery_id),
+    CONSTRAINT deliveries_notice_id_recipient_id_key UNIQUE (notice_id, recipient_id),
+    CONSTRAINT deliveries_notice_id_fkey FOREIGN KEY (notice_id) REFERENCES atlas_notification.notices (notice_id),
+    CONSTRAINT deliveries_outcome_check CHECK (outcome IN ('sent', 'skipped')),
+    CONSTRAINT deliveries_ended_at_check CHECK ((outcome IS NULL) = (ended_at IS NULL))
+);
+-- Who has not been told yet, oldest first. It holds only those.
+CREATE INDEX deliveries_created_at_idx ON atlas_notification.deliveries (created_at) WHERE outcome IS NULL;
+
+-- The API writes notices and reads none.
+GRANT INSERT (notice_id, owner_id, kind, subject_id, actor_id, institution_name, account_last4, payable_from, created_at)
+    ON atlas_notification.notices TO atlas_api;
+GRANT INSERT (delivery_id, notice_id, recipient_id, created_at) ON atlas_notification.deliveries TO atlas_api;
+GRANT SELECT ON atlas_notification.notices TO atlas_worker, atlas_reporting_read;
+GRANT SELECT, UPDATE (outcome, ended_at) ON atlas_notification.deliveries TO atlas_worker;
+GRANT SELECT ON atlas_notification.deliveries TO atlas_reporting_read;
+
+-- Whether a recipient is still a member, and what a member is called. The
+-- worker's role has read three columns of principals since P4-6.
+GRANT SELECT (display_name) ON atlas_identity.principals TO atlas_worker;
+GRANT SELECT (tenant_id, principal_id, role_id, status) ON atlas_identity.memberships TO atlas_worker;
+GRANT SELECT (tenant_id, status) ON atlas_identity.organizations TO atlas_worker;
+GRANT SELECT (role_id, standing_status) ON atlas_identity.role_catalogue TO atlas_worker;
+GRANT SELECT (role_id, permission_id) ON atlas_identity.role_permissions TO atlas_worker;
+```
+
+`subject_id` has no foreign key: the payout module imports this one, and a reference back would tie the two both ways. Nothing deletes a beneficiary, so it cannot point at nothing.
+
+```sql
+-- file: db/migrations/NNNN_simulator_mail.sql
+-- What the simulated mail service received. Like the rest of this schema it
+-- stands for another company's database.
+CREATE TABLE atlas_simulator.mails (
+    mail_id         uuid        NOT NULL,
+    idempotency_key text        NOT NULL,
+    recipient       text        NOT NULL,  -- as the caller named them; no address
+    subject         text        NOT NULL,
+    body            text        NOT NULL,
+    requests        integer     NOT NULL,  -- how often the key was sent
+    received_at     timestamptz NOT NULL,
+    CONSTRAINT mails_pkey PRIMARY KEY (mail_id),
+    CONSTRAINT mails_idempotency_key_key UNIQUE (idempotency_key),
+    CONSTRAINT mails_idempotency_key_check CHECK (char_length(idempotency_key) BETWEEN 1 AND 64),
+    CONSTRAINT mails_recipient_check CHECK (char_length(recipient) BETWEEN 1 AND 64),
+    CONSTRAINT mails_requests_check CHECK (requests >= 1)
+);
+CREATE INDEX mails_recipient_mail_id_idx ON atlas_simulator.mails (recipient, mail_id);
+
+GRANT SELECT, INSERT, UPDATE (requests) ON atlas_simulator.mails TO atlas_simulator;
+```
+
+```go
+// file: internal/identity/recipients.go
+
+const (
+	membersHolding = `
+		SELECT m.principal_id
+		FROM atlas_identity.memberships m
+		JOIN atlas_identity.principals p ON p.principal_id = m.principal_id
+		JOIN atlas_identity.organizations o ON o.tenant_id = m.tenant_id
+		JOIN atlas_identity.role_catalogue r ON r.role_id = m.role_id
+		JOIN atlas_identity.role_permissions g ON g.role_id = m.role_id
+		WHERE m.tenant_id = $1 AND g.permission_id = $2
+		  AND m.status = 'active' AND p.status = 'active' AND o.status = 'active' AND r.standing_status = 'enabled'
+		ORDER BY m.principal_id`
+	memberNow = `
+		SELECT r.standing_status = 'enabled' AND EXISTS (
+			SELECT FROM atlas_identity.role_permissions g WHERE g.role_id = m.role_id AND g.permission_id = $3)
+		FROM atlas_identity.memberships m
+		JOIN atlas_identity.principals p ON p.principal_id = m.principal_id
+		JOIN atlas_identity.organizations o ON o.tenant_id = m.tenant_id
+		JOIN atlas_identity.role_catalogue r ON r.role_id = m.role_id
+		WHERE m.tenant_id = $1 AND m.principal_id = $2
+		  AND m.status = 'active' AND p.status = 'active' AND o.status = 'active'`
+	principalName = `SELECT display_name FROM atlas_identity.principals WHERE principal_id = $1`
+)
+
+// MembersHolding returns the active members of tenant whose role grants p. It
+// does not authorize: it is for a use case that tells them something.
+func MembersHolding(ctx context.Context, db pg.DB, tenant TenantID, p Permission) ([]PrincipalID, error) {
+	rows, err := db.Query(ctx, membersHolding, tenant, string(p))
+	if err != nil {
+		return nil, fmt.Errorf("find members by permission: %w", err)
+	}
+	members, err := pgx.CollectRows(rows, pgx.RowTo[PrincipalID])
+	if err != nil {
+		return nil, fmt.Errorf("find members by permission: %w", err)
+	}
+	return members, nil
+}
+
+// MemberNow reports whether principal is an active member of tenant, and
+// whether their role grants p. It does not authorize.
+func MemberNow(ctx context.Context, db pg.DB, tenant TenantID, principal PrincipalID, p Permission) (member, holds bool, err error) {
+	err = db.QueryRow(ctx, memberNow, tenant, principal, string(p)).Scan(&holds)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("look up member: %w", err)
+	}
+	return true, holds, nil
+}
+
+// PrincipalName returns the name a principal shows to others. It does not
+// authorize, and the text was chosen by that person: treat it as hostile.
+func PrincipalName(ctx context.Context, db pg.DB, principal PrincipalID) (string, error) {
+	var name string
+	if err := db.QueryRow(ctx, principalName, principal).Scan(&name); err != nil {
+		return "", fmt.Errorf("load principal name: %w", err)
+	}
+	return name, nil
+}
+```
+
+```go
+// file: internal/notification/notification.go
+
+// Package notification tells the members of an organization that something
+// happened. It has one kind of notice: a bank account was saved.
+package notification
+
+// DeliverTopic is the outbox topic that sends one notice to one person.
+const DeliverTopic = "notice.deliver"
+
+const beneficiarySaved = "beneficiary_saved"
+
+type (
+	noticeKind   struct{}
+	deliveryKind struct{}
+	messageKind  struct{}
+)
+
+func (noticeKind) Prefix() string   { return "ntc" }
+func (deliveryKind) Prefix() string { return "ntd" }
+func (messageKind) Prefix() string  { return "ntm" }
+
+// DeliveryID identifies one notice to one person. It is also the key under
+// which the mail service is asked, so it sends one message for it.
+type DeliveryID = id.ID[deliveryKind]
+
+type deliverMessage struct {
+	DeliveryID DeliveryID `json:"delivery_id"`
+}
+
+// Saved is what is told about a bank account that was saved. It has no field
+// for the account number.
+type Saved struct {
+	Owner       identity.TenantID
+	Beneficiary [16]byte
+	By          identity.PrincipalID
+	Institution string // its name
+	Last4       string
+	PayableFrom time.Time
+	At          time.Time
+}
+
+const (
+	insertNotice = `
+		INSERT INTO atlas_notification.notices
+			(notice_id, owner_id, kind, subject_id, actor_id, institution_name, account_last4, payable_from, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
+	insertDelivery = `
+		INSERT INTO atlas_notification.deliveries (delivery_id, notice_id, recipient_id, created_at)
+		VALUES ($1, $2, $3, $4)`
+)
+
+// BeneficiarySaved records who has to be told that a bank account was saved,
+// and queues one message for each of them. Call it in the transaction that
+// saves the account: it authorizes nothing and is part of that change.
+func BeneficiarySaved(ctx context.Context, tx pgx.Tx, s Saved) error {
+	recipients, err := identity.MembersHolding(ctx, tx, s.Owner, identity.BeneficiaryNotice)
+	if err != nil {
+		return err
+	}
+	// Whoever saved it is told in any case: a thief acts in their name.
+	if !slices.Contains(recipients, s.By) {
+		recipients = append(recipients, s.By)
+	}
+	notice := id.New[noticeKind]()
+	_, err = tx.Exec(ctx, insertNotice, notice, s.Owner, beneficiarySaved, pgtype.UUID{Bytes: s.Beneficiary, Valid: true},
+		s.By, s.Institution, s.Last4, s.PayableFrom, s.At)
+	if err != nil {
+		return fmt.Errorf("insert notice: %w", err)
+	}
+	for _, recipient := range recipients {
+		delivery := id.New[deliveryKind]()
+		if _, err := tx.Exec(ctx, insertDelivery, delivery, notice, recipient, s.At); err != nil {
+			return fmt.Errorf("insert notice delivery: %w", err)
+		}
+		if err := enqueue(ctx, tx, delivery.Bytes(), delivery, s.At); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func enqueue(ctx context.Context, tx pgx.Tx, message [16]byte, delivery DeliveryID, at time.Time) error {
+	payload, err := json.Marshal(deliverMessage{DeliveryID: delivery})
+	if err != nil {
+		return fmt.Errorf("encode notice message: %w", err)
+	}
+	return outbox.Add(ctx, tx, message, DeliverTopic, payload, at)
+}
+```
+
+```go
+// file: internal/notification/deliver.go
+
+const (
+	sent    = "sent"
+	skipped = "skipped"
+
+	// undeliveredAfter is when a delivery without an end has used up the
+	// outbox's ten attempts, which take 13.5 minutes.
+	undeliveredAfter = 15 * time.Minute
+	resendBatch      = 100
+)
+
+// Deliverer sends notices. The worker runs it.
+type Deliverer struct {
+	pool  *pgxpool.Pool
+	now   func() time.Time
+	authz *identity.Authorizer
+	mail  *Mail
+
+	deliveries  metric.Int64Counter // by outcome
+	undelivered metric.Int64Gauge
+}
+
+func NewDeliverer(pool *pgxpool.Pool, now func() time.Time, authz *identity.Authorizer, mail *Mail, meter metric.Meter) (*Deliverer, error) {
+	deliveries, err1 := meter.Int64Counter("atlas.notice.deliveries",
+		metric.WithDescription("Notices handled for one person each, by outcome: sent, skipped or failed."))
+	undelivered, err2 := meter.Int64Gauge("atlas.notice.undelivered",
+		metric.WithDescription("People who should have been told of a new bank account 15 minutes ago and were not."))
+	if err := errors.Join(err1, err2); err != nil {
+		return nil, fmt.Errorf("register notice metrics: %w", err)
+	}
+	return &Deliverer{pool: pool, now: now, authz: authz, mail: mail, deliveries: deliveries, undelivered: undelivered}, nil
+}
+
+// delivery is one notice to one person, as it is stored.
+type delivery struct {
+	id          DeliveryID
+	owner       identity.TenantID
+	recipient   identity.PrincipalID
+	by          identity.PrincipalID
+	institution string
+	last4       string
+	payableFrom time.Time
+	savedAt     time.Time
+	ended       bool
+}
+
+func (d delivery) resource() identity.Resource {
+	return identity.Resource{Type: "notice_delivery", ID: d.id.Bytes(), Tenant: d.owner}
+}
+
+const (
+	selectDelivery = `
+		SELECT d.delivery_id, n.owner_id, d.recipient_id, n.actor_id, n.institution_name, n.account_last4,
+		       n.payable_from, n.created_at, d.outcome IS NOT NULL
+		FROM atlas_notification.deliveries d
+		JOIN atlas_notification.notices n ON n.notice_id = d.notice_id
+		WHERE d.delivery_id = $1`
+	endDelivery = `
+		UPDATE atlas_notification.deliveries
+		SET outcome = $2, ended_at = $3
+		WHERE delivery_id = $1 AND outcome IS NULL`
+)
+
+// Deliver handles DeliverTopic. No transaction is open while the mail service
+// is asked. A message that comes twice asks twice under one key.
+func (n *Deliverer) Deliver(ctx context.Context, m outbox.Message) error {
+	err := n.deliver(ctx, m)
+	if err != nil {
+		n.count(ctx, "failed")
+	}
+	return err
+}
+
+func (n *Deliverer) deliver(ctx context.Context, m outbox.Message) error {
+	var msg deliverMessage
+	if err := json.Unmarshal(m.Payload, &msg); err != nil || msg.DeliveryID.IsZero() {
+		return errors.New("notification: unreadable message")
+	}
+	var d delivery
+	err := n.pool.QueryRow(ctx, selectDelivery, msg.DeliveryID).Scan(&d.id, &d.owner, &d.recipient, &d.by,
+		&d.institution, &d.last4, &d.payableFrom, &d.savedAt, &d.ended)
+	if err != nil {
+		return fmt.Errorf("load notice delivery: %w", err)
+	}
+	if d.ended {
+		return nil
+	}
+	member, holds, err := identity.MemberNow(ctx, n.pool, d.owner, d.recipient, identity.BeneficiaryNotice)
+	if err != nil {
+		return err
+	}
+	// Whoever saved the account is told as a member, everyone else for the
+	// permission.
+	if !member || !holds && d.recipient != d.by {
+		return n.end(ctx, d, skipped)
+	}
+	name := ""
+	if d.recipient != d.by {
+		if name, err = identity.PrincipalName(ctx, n.pool, d.by); err != nil {
+			return err
+		}
+	}
+	if err := n.mail.send(ctx, d.id.String(), d.recipient.String(), subject, text(d, name)); err != nil {
+		return err
+	}
+	return n.end(ctx, d, sent)
+}
+
+// end records what became of a delivery. If another worker did so first,
+// nothing changes and nothing is counted.
+func (n *Deliverer) end(ctx context.Context, d delivery, outcome string) error {
+	ended := false
+	err := pg.InTx(ctx, n.pool, func(tx pgx.Tx) error {
+		allowed, err := n.authz.Require(ctx, tx, identity.System(), identity.NoticeDeliver, d.resource())
+		if err != nil {
+			return err
+		}
+		at := n.now()
+		tag, err := tx.Exec(ctx, endDelivery, d.id, outcome, at)
+		if err != nil {
+			return fmt.Errorf("end notice delivery: %w", err)
+		}
+		if ended = tag.RowsAffected() == 1; !ended {
+			return nil
+		}
+		return allowed.Audit(ctx, tx, at)
+	})
+	if err == nil && ended {
+		n.count(ctx, outcome)
+	}
+	return err
+}
+
+func (n *Deliverer) count(ctx context.Context, outcome string) {
+	n.deliveries.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
+}
+
+const subject = "A new bank account was saved in Atlas"
+
+// text is the message. by is empty when the reader is the one who saved the
+// account. It holds no link, so that a message with one is not from Atlas.
+func text(d delivery, by string) string {
+	who := "You"
+	if by != "" {
+		who = plain(by)
+	}
+	const stamp = "2 January 2006, 15:04 UTC"
+	return who + " saved a new bank account that your organization can pay.\n\n" +
+		"Bank: " + d.institution + "\n" +
+		"Account: ****" + d.last4 + "\n" +
+		"Saved: " + d.savedAt.UTC().Format(stamp) + "\n" +
+		"Can be paid from: " + d.payableFrom.UTC().Format(stamp) + "\n\n" +
+		"If you expected this, you have nothing to do.\n\n" +
+		"If you did not, act before the account can be paid. Sign in to Atlas, open Bank accounts and remove it. " +
+		"If you cannot remove it, ask an administrator of your organization to. " +
+		"Then have an administrator look at the member who saved it.\n\n" +
+		"This message has no link, and Atlas never asks for a password or a code by mail.\n"
+}
+
+// plain keeps letters, digits and single spaces, with the hyphen and the
+// apostrophe, of a name somebody chose for themselves, so that it can hold
+// neither a line of its own nor an address that a mail program makes a link.
+func plain(name string) string {
+	kept := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) || r == '-' || r == '\'' {
+			return r
+		}
+		return ' '
+	}, name)
+	if kept = strings.Join(strings.Fields(kept), " "); kept != "" {
+		return kept
+	}
+	return "A member of your organization"
+}
+
+const (
+	countUndelivered = `
+		SELECT count(*) FROM atlas_notification.deliveries WHERE outcome IS NULL AND created_at <= $1`
+	// Those that came after the last one handled, so that a run ends.
+	selectUndelivered = `
+		SELECT d.delivery_id, n.owner_id
+		FROM atlas_notification.deliveries d
+		JOIN atlas_notification.notices n ON n.notice_id = d.notice_id
+		WHERE d.outcome IS NULL AND d.created_at <= $1 AND d.delivery_id > $2
+		ORDER BY d.delivery_id
+		LIMIT $3`
+)
+
+// Measure records how many people should have been told and were not.
+func (n *Deliverer) Measure(ctx context.Context) error {
+	var count int64
+	if err := n.pool.QueryRow(ctx, countUndelivered, n.now().Add(-undeliveredAfter)).Scan(&count); err != nil {
+		return fmt.Errorf("count undelivered notices: %w", err)
+	}
+	n.undelivered.Record(ctx, count)
+	return nil
+}
+
+// Resend queues a new message for up to a hundred deliveries that have used up
+// their attempts and follow after. It returns how many it queued and the last
+// of them; zero ends a run. The mail service still sees each delivery's own
+// key, so nobody gets a second message.
+func Resend(ctx context.Context, tx pgx.Tx, authz *identity.Authorizer, after DeliveryID, at time.Time) (int, DeliveryID, error) {
+	rows, err := tx.Query(ctx, selectUndelivered, at.Add(-undeliveredAfter), after.Bytes(), resendBatch)
+	if err != nil {
+		return 0, after, fmt.Errorf("load undelivered notices: %w", err)
+	}
+	due, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (delivery, error) {
+		var d delivery
+		err := row.Scan(&d.id, &d.owner)
+		return d, err
+	})
+	if err != nil {
+		return 0, after, fmt.Errorf("load undelivered notices: %w", err)
+	}
+	for _, d := range due {
+		allowed, err := authz.Require(ctx, tx, identity.System(), identity.NoticeResend, d.resource())
+		if err != nil {
+			return 0, after, err
+		}
+		if err := enqueue(ctx, tx, id.New[messageKind]().Bytes(), d.id, at); err != nil {
+			return 0, after, err
+		}
+		if err := allowed.Audit(ctx, tx, at); err != nil {
+			return 0, after, err
+		}
+		after = d.id
+	}
+	return len(due), after, nil
+}
+```
+
+```go
+// file: internal/notification/mail.go
+
+const mailTimeout = 10 * time.Second
+
+// Mail is the client of the mail service. It is safe for use by several
+// goroutines.
+type Mail struct {
+	http   *http.Client
+	url    string
+	bearer logx.Secret
+}
+
+// NewMail returns a client of the mail service at base.
+func NewMail(base string, secret logx.Secret) (*Mail, error) {
+	u, err := url.Parse(base)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" {
+		return nil, errors.New("notification: the mail address is not an http or https URL") // the cause could repeat a secret
+	}
+	return &Mail{
+		url:    u.JoinPath("mail").String(),
+		bearer: logx.NewSecret("Bearer " + base64.RawURLEncoding.EncodeToString([]byte(secret.Reveal()))),
+		http: &http.Client{
+			Timeout: mailTimeout,
+			// A redirect would take the secret and the message elsewhere.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			Transport: &http.Transport{
+				// No Proxy: the environment does not decide where notices go.
+				MaxResponseHeaderBytes: 16 << 10,
+				MaxIdleConnsPerHost:    16,
+				IdleConnTimeout:        time.Minute,
+			},
+		},
+	}, nil
+}
+
+type mailBody struct {
+	Recipient string `json:"recipient"`
+	Subject   string `json:"subject"`
+	Text      string `json:"text"`
+}
+
+// send asks the service to deliver one message. Only 202 means that it will;
+// after any error it may or may not have it, and is asked again under the same
+// key. The error is stored with the outbox message, so it holds a status and
+// nothing of the message.
+func (m *Mail) send(ctx context.Context, key, recipient, subject, text string) error {
+	encoded, err := json.Marshal(mailBody{Recipient: recipient, Subject: subject, Text: text})
+	if err != nil {
+		return errors.New("notification: the message cannot be encoded")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.url, bytes.NewReader(encoded))
+	if err != nil {
+		return errors.New("notification: the mail request cannot be built")
+	}
+	req.Header.Set("Authorization", m.bearer.Reveal())
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", key)
+	resp, err := m.http.Do(req)
+	if err != nil {
+		return errors.New("notification: the mail service gave no answer")
+	}
+	defer resp.Body.Close()
+	_, _ = io.CopyN(io.Discard, resp.Body, 4<<10) // so that the connection can be used again
+	if resp.StatusCode != http.StatusAccepted {
+		return fmt.Errorf("notification: the mail service answered %d", resp.StatusCode)
+	}
+	return nil
+}
+```
+
+```go
+// file: internal/simulator/mail.go
+
+// maxMail is above what Atlas writes: about 1 KiB.
+const maxMail = 16 << 10
+
+// Mailboxes stands for a mail service. It delivers to nobody and keeps what it
+// received.
+type Mailboxes struct {
+	pool   *pgxpool.Pool
+	now    func() time.Time
+	secret []byte
+	log    *slog.Logger
+}
+
+// NewMailboxes returns a mail service that keeps its messages in pool's
+// database. secret is the 32 bytes both sides hold.
+func NewMailboxes(pool *pgxpool.Pool, now func() time.Time, secret logx.Secret, log *slog.Logger) *Mailboxes {
+	return &Mailboxes{pool: pool, now: now, secret: []byte(secret.Reveal()), log: log}
+}
+
+// Handler serves POST and GET /mail.
+func (m *Mailboxes) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /mail", m.post)
+	mux.HandleFunc("GET /mail", m.list)
+	return guarded(m.secret, mux)
+}
+
+type mailKind struct{}
+
+func (mailKind) Prefix() string { return "sml" }
+
+const (
+	// The first message under a key is the message.
+	insertMail = `
+		INSERT INTO atlas_simulator.mails AS m
+			(mail_id, idempotency_key, recipient, subject, body, requests, received_at)
+		VALUES ($1, $2, $3, $4, $5, 1, $6)
+		ON CONFLICT (idempotency_key) DO UPDATE SET requests = m.requests + 1`
+	selectMails = `
+		SELECT recipient, subject, body, requests, received_at
+		FROM atlas_simulator.mails
+		WHERE recipient = $1
+		ORDER BY mail_id
+		LIMIT 100`
+)
+
+func (m *Mailboxes) post(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Recipient string `json:"recipient"`
+		Subject   string `json:"subject"`
+		Text      string `json:"text"`
+	}
+	key := r.Header.Get("Idempotency-Key")
+	err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, maxMail), &q, json.RejectUnknownMembers(true))
+	if err != nil || key == "" || len(key) > 64 || q.Recipient == "" || len(q.Recipient) > 64 || q.Subject == "" || q.Text == "" {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "bad_request"})
+		return
+	}
+	if _, err := m.pool.Exec(r.Context(), insertMail, id.New[mailKind](), key, q.Recipient, q.Subject, q.Text, m.now()); err != nil {
+		m.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// mail is one message as it is listed.
+type mail struct {
+	Recipient  string    `json:"recipient"`
+	Subject    string    `json:"subject"`
+	Text       string    `json:"text"`
+	Requests   int       `json:"requests"`
+	ReceivedAt time.Time `json:"received_at"`
+}
+
+func (m *Mailboxes) list(w http.ResponseWriter, r *http.Request) {
+	rows, err := m.pool.Query(r.Context(), selectMails, r.URL.Query().Get("recipient"))
+	if err != nil {
+		m.fail(w, r, err)
+		return
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[mail])
+	if err != nil {
+		m.fail(w, r, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string][]mail{"data": found})
+}
+
+func (m *Mailboxes) fail(w http.ResponseWriter, r *http.Request, err error) {
+	m.log.ErrorContext(r.Context(), "simulated mail failed", "error", pg.Redact(err))
+	reply(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+}
+```
+
+**There is no Go interface for the mail service.** What can be exchanged is the service behind `ATLAS_MAIL_URL`, and its interface is the two requests in the table above. A Go interface with one implementation would describe the same thing a second time.
+
+**Modify**
+
+- `internal/payout/beneficiary.go`: `CreateBeneficiary`, between the check for a duplicate and the audit entry:
+
+  ```go
+  	err = notification.BeneficiarySaved(ctx, tx, notification.Saved{
+  		Owner: b.Owner, Beneficiary: b.ID.Bytes(), By: actor.PrincipalID,
+  		Institution: b.Institution.Name, Last4: b.Last4, PayableFrom: b.PayableFrom(), At: at,
+  	})
+  	if err != nil {
+  		return Beneficiary{}, err
+  	}
+  ```
+
+  The development seed's beneficiary (P4-7) is written without a notice: nobody has to be told of a row the seed made.
+- `internal/identity/permissions.go`: `BeneficiaryNotice` "beneficiary.notice", kinds customer and merchant, no purpose and no step-up. No use case asks `Require` for it: it says who is told. `NoticeDeliver` "notice.deliver" and `NoticeResend` "notice.resend", kind system only. The three matrix tests gain them.
+- `internal/layout_test.go`: `notification: {identity}`; `payout` gains `notification`.
+- `cmd/worker/config.go`: `ATLAS_MAIL_URL` (`String`) and `ATLAS_MAIL_SECRET` (`Key`), both required. Outside `local` and `test` the address must begin with `https://`, as the provider's must.
+- `cmd/worker/main.go`: builds the `Deliverer` and gives the outbox worker its second handler, `notification.DeliverTopic: deliverer.Deliver`. The sweep loop of P4-6 calls `deliverer.Measure` after the processor's, whether or not that failed.
+- `cmd/simulator/config.go`: `ATLAS_MAIL_SECRET` (`Key`). `cmd/simulator/main.go`: one `http.ServeMux` with `/mail` for the `Mailboxes` handler and `/` for the simulator's. The mail service reads the process's clock and not the simulator's: moving the provider's time does not date a message.
+- `deploy/local/dev.env`: `ATLAS_MAIL_URL=http://127.0.0.1:18090` and `ATLAS_MAIL_SECRET`, marked `dev-only` and different from the provider's.
+- `cmd/dbctl`: `resend-notices`, as the worker role. It calls `notification.Resend` in one `pg.InTx` after another until one queues none, and prints how many people will be told. This is the named, audited action `DECISIONS.md` 8.5 asks for: the quarantined message is not touched. `Taskfile.yml`: `notice:resend`.
+- `db/db_test.go` `TestRolePrivileges`: the grants above, column by column. `atlas_simulator` still holds nothing outside its schema.
+- `docs/engineering/STATUS.md` names the runbook.
+
+**Tests first**
+
+The mail service is the simulator's handler in an `httptest.Server` over the same test database under its own role, or a few lines of `http.Handler` where a test says "a server that …". Organization A has a `merchant_admin`, a `merchant_security_admin`, a `merchant_operator` who saves the account, and a `merchant_viewer`; organization B has a `merchant_security_admin`. The clock is a variable. A helper hands every waiting message of the topic to `Deliver`.
+
+`internal/notification`:
+
+1. `TestTheRightPeopleAreTold` — the operator saves `0123456789` at `SIM001`: the admin, the security admin and the operator have one message each; the viewer and B's security admin have none. When the admin saves one, two people are told. A customer's own is told to the customer, once.
+2. `TestTheMessageSaysWhatToDo` — the whole text, as a literal, for the admin and for the operator: the first begins with the operator's name, the second with "You"; both name `Simulated Bank One`, `****6789`, both times in UTC, 24 hours apart, and removal; neither contains `://`, the beneficiary's typed name or `0123456789`.
+3. `TestAHostileNameStaysOneLineOfText` — table for `plain`: a newline and a forged second paragraph; `http://evil.example`; a right-to-left override; only punctuation; `Anne-Marie O'Neil` and `Ọlá` unchanged.
+4. `TestAMessageDeliveredTwiceIsOneMail` — `Deliver` twice, one after the other: the second asks nothing. `TestAWorkerThatDiesAfterSendingIsOneMail` — the first `Deliver` loses its database connection after the service answered; the second succeeds: one message with `requests` 2 and one audit entry for `notice.deliver`. `TestDeliveredTwiceConcurrentlyIsOneMail` — eight goroutines with one message: one mail, one audit entry, all return nil.
+5. `TestAPersonWhoLeftIsNotTold` — between the save and the delivery, a table: the admin's membership is revoked; the admin's principal is disabled; the admin becomes a `merchant_viewer`; the organization is disabled. Each delivery ends `skipped`, the service got nothing for that person, and it is audited. The operator who saved the account and became a `merchant_viewer` is still told; removed, they are not.
+6. `TestAnotherOrganizationIsNeverTold` — a principal who is security admin in B and viewer in A saves nothing and is told nothing about A's account.
+7. `TestAFailingMailServiceIsAskedAgain` — a server that answers 500, 429, 200, 301 with a `Location`, closes the connection, or never answers (the client's time limit is shortened by the test): `Deliver` returns an error each time, the delivery has no end, the second server of the redirect is never called, and no error's text holds the recipient, the name, the bank, the digits or the secret. With the service back the same message is delivered.
+8. `TestResendQueuesOnlyWhatIsOverdue` — four deliveries: sent, skipped, 14 minutes and 59 seconds old, 15 minutes old. `Resend` queues one, with a new message identifier, and an audit entry for `notice.resend`; the next call queues none. Run twice before the worker: one mail. With 250 overdue, three calls queue 100, 100 and 50. `TestUndeliveredNoticesAreMeasured` — the gauge is 1, then 0.
+
+`internal/payout`:
+
+9. `TestTheNoticeCommitsWithTheBeneficiary` — after `CreateBeneficiary` commits there is one notice and one message for each delivery; when the transaction is rolled back there is no beneficiary, notice, delivery or message. A duplicate, an unknown institution and a fifty-first account leave no notice. `TestSavingDoesNotWaitForTheMailService` — with the mail server closed the account is saved, and the deliveries are open. `TestSavedConcurrentlyIsToldOnce` — eight goroutines save one account: one notice.
+
+`internal/simulator`:
+
+10. `TestAKeyIsOneMessage` — the same key three times, the last with another text: one message, the first text, `requests` 3; eight times at once: one message. Without a key, without a recipient, with an unknown member or over 16 KiB: 400 and no row. `TestTheMailServiceHasItsOwnSecret` — the provider's secret is 401 at `/mail`, and the mail service's is 401 at `/payouts`.
+
+`cmd/worker`: 11. `TestTheWorkerTellsOfANewAccount` — the process's `run` with ticks the test owns: an account saved through the use case is in the mailbox. `TestTheWorkerRefusesAPlainMailAddressOutsideDevelopment`.
+
+`cmd/api/internal/server`: 12. `TestAnAccountNumberIsInNoNotice` — the account is saved over HTTP and delivered with every log captured at `debug`: `0123456789` is in no column of `atlas_notification`, `atlas_platform.outbox` or `atlas_simulator.mails`, and in no log line; no log line holds a member's name or the text.
+
+`cmd/dbctl`: 13. `TestResendNoticesCommand` — one overdue delivery: it prints 1; again after delivery: 0.
+
+14. End to end: journey *One* of P4-7 goes on. The test, not the browser, reads `GET /mail` for the seeded customer with the development secret until the message is there: it names `Simulated Bank One` and `****6780`.
+
+**Steps** 1. The three migrations with the rows of `db_test.go`. 2. `identity/recipients.go`; `notification.go` with tests 1 and 9. 3. The simulator's mail service with test 10. 4. `mail.go`, `deliver.go` with tests 2–8. 5. The worker, the command, the runbook with tests 11–13. 6. The journey. Deploy order in the pull request's text: migrations, mail service, worker, API, because a worker without the handler quarantines the message.
+
+**Accept** `task check`; `task test:db`; `task test:db:repeat PKG=./internal/notification RUN=Concurrently`; `task db:drill`; `task e2e`; by hand with the four processes: save an account as a seeded member and read, with `curl`, one message for each person who is told; stop the simulator, save another, start it within a minute and see the messages arrive.
+
+**Do not** add a second kind of notice, a table of preferences, a template engine, a mail library, an address, a page or an operation that lists notices, a banner, or a Go interface for the mail service. Do not make saving an account wait for a delivery or fail with it. Do not put the beneficiary's name, a link or an identifier of the account into the text. Do not name a role in the code. Do not hand a quarantined message out again by editing it.
+
+**Commit** `notification: tell the organization that a bank account was saved`
+
+---
 ## 3. Risks, named
 
 - **Whoever takes over the API can still guess a number, slowly.** The API cannot open a sealed value and cannot read a digest. It does hold `ATLAS_PAYOUT_DIGEST_KEY` and reads `account_last4`, and the unique index tells it whether a digest exists. A number of ten digits with four known leaves a million to try. Each try is a row written, even when the transaction is rolled back: 100,000 took 37 seconds on a laptop, so one number takes some minutes and a load that shows, where a digest it could read would take a second. The keyed `request_hash` of the last day's saves is weaker: the API holds that key and reads that column, so a number saved within 24 hours can still be tried offline by whoever also guesses the rest of the command. An intruder also sees every number that is saved while it is there. A copy of the database alone gives none of this.
-- **Whoever takes over the API can pay out what the wallets hold.** Its role creates payouts, so an intruder can write a beneficiary with an old `created_at` and pay to it, past the step-up, the cooling-off and the limits, which are Go. It cannot open an account number, take back what was sent, or have the provider asked for more than the ledger has reserved: `commit_hold` sees to the last two. The loss ends at the money in the wallets.
-- **Whoever takes over a merchant's session waits a day, and nobody is told.** A new destination needs a step-up and 24 hours. Atlas sends no notice of a new beneficiary, so the day helps only an organization that looks at its list. A step-up is good for its five minutes for whoever holds the session then, and beneficiaries that are already saved can be paid at once within the limits.
-- **A restored database does not know what was paid after the backup.** `dbctl recheck-payouts` covers the payouts it still has as reserved, if it is run before the worker and the API. A payout created after the backup is not in the restored database at all. If it was paid, only the settlement file shows it (P5).
-- **"Not found" is believed for seven days.** A provider that forgets a payment sooner than that, and its key with it, is paid twice. No provider's promise but the simulator's stands behind the number.
+- **Whoever takes over the API can pay out what the wallets hold.** Its role creates payouts, so an intruder can write a beneficiary with an old `created_at` and pay to it, past the step-up, the cooling-off, the limits and a pause, which are Go. It cannot open an account number, take back what was sent, or have the provider asked for more than the ledger has reserved: `commit_hold` sees to the last two. The loss ends at the money in the wallets.
+- **Whoever takes over a merchant's session waits a day, and the organization is told.** A new destination needs a step-up and 24 hours, and P4-8 tells the people who can stop it (D-40). What remains: a thief who also reads the administrators' mailboxes, or who is the only member of an organization, is told and nobody else is; so is a customer's thief, because a customer is one person. Nobody has to confirm that they read the notice, and the account becomes payable whether or not they did. A step-up is good for its five minutes for whoever holds the session then, and beneficiaries that are already saved can be paid at once within the limits.
+- **The notice is simulated mail.** No real person receives anything. A real mail service would need an address that Atlas does not keep, could lose or delay a message after accepting it, and would be one more company that learns who banks where.
+- **A notice can arrive late.** A message is tried ten times in about 13.5 minutes and then set aside. `atlas.notice.undelivered` rises and an operator runs `dbctl resend-notices`. If nobody looks for a day, the account can be paid before anyone was told: saving an account does not wait for the mail service.
+- **A restored database does not know what was paid after the backup.** `dbctl recheck-payouts` covers the payouts it still has as reserved. A payout created after the backup is not in the restored database at all, so no new one is created until two people have compared the interval with the provider's evidence (D-43). What remains: the lost payouts themselves are gone, and what is known of them is what the provider's file says; the wallets are higher than they were by what was paid, until a person has dealt with each exception (P5); and a customer who sends a lost payout again after the pause is paid again, if nobody told them.
+- **The pause depends on the command being run.** A restored system that is started without `recheck-payouts` creates payouts at once. PostgreSQL does not tell a program that it was restored. The runbook's order is what prevents it, and P7's drill runs that order.
+- **"Not found" is believed for 24 hours.** A provider that forgets a payment sooner than that, and its key with it, is paid twice. The window ends when a request is begun, and a request may take ten seconds to arrive: against a provider that promises exactly 24 hours and no more, the constant is to be set an hour lower. The simulator promises thirty days, so nothing here tests such a provider.
 - **A sealed value says for whom it was sealed, not by whom.** The public key is no secret, so whoever may write `account_sealed` can put a number of their own there. That is the API's role when it saves a row and the worker's role when it seals one again. The binding to beneficiary and owner stops a value from being moved, and nothing more.
 - **The digest key and the hash key cannot be changed as the account keys can.** A new digest key no longer finds accounts saved under the old one, so an organization could save an account twice. A new hash key refuses repeats of the last day's commands. Neither exposes a number.
 - **A provider that lies cannot be caught here.** If it says "declined" and pays, the customer has their money back and the bank account has it too. If it says "accepted" and does not pay, the customer has lost it. Both show when the settlement file is compared (P5), and only there.
-- **An unknown outcome can last for ever.** Scenario 8 does, and so does a payout the provider still has nothing of after seven days. The money stays set aside, `atlas.payout.unknown.oldest_age` rises, and before P6 there is nothing an operator may do about it. That is the rule and not an oversight: the other choice is to guess with a customer's money.
+- **An unknown outcome can last for ever.** Scenario 8 does, and so does a payout the provider still has nothing of after 24 hours. The money stays set aside, `atlas.payout.unknown.oldest_age` rises, and before P6 there is nothing an operator may do about it. That is the rule and not an oversight: the other choice is to guess with a customer's money.
 - **Half a minute of doubt is ordinary.** A worker that is stopped hard leaves a payout `submitted` until its message is handed out again, 30 seconds later. The page says "Being sent to the bank" meanwhile.
-- **A payout waits for a busy wallet, and the other way round.** Reserving and capturing lock the balance row that transfers lock. It is the same cost P3 names, twice for each payout.
+- **A payout waits for a busy wallet, and the other way round.** Reserving and capturing lock the balance row that transfers lock. It is the same cost P3 names, twice for each payout. Sixteen requests at once from one wallet, over a connection with slow round trips, ran into the API role's 250 ms `lock_timeout` 173 times in six rounds; each was a 503 to be repeated, and the total was never passed.
 - **Every completed payout in a currency updates the same two rows,** `provider_payable` and `fee_revenue`. P4-1 states the bet and what would change.
 - **Losing an opening key loses account numbers.** Nothing else: names, amounts, masks and the books are readable without it, and payouts already sent are asked about by reference. `dbctl check-payout-keys` says so before a restored system is started. A payout that was reserved and cannot be opened is given back after fifteen minutes.
 - **A beneficiary's name is what the sender typed.** Nobody checks it against the bank. The simulator has no such question, and the screens never say that the name was confirmed.
-- **Two limits side by side.** A wallet may send its daily limit in transfers and the same again in payouts. No package on the roadmap joins them.
+- **The limits are for one wallet.** An organization with two wallets has two daily totals. The PRD's limits by organization and by person wait for the rules engine (D-36).
 - **`complete` and `fail` do not authorize.** They are for callers in this package that have. P5-4's `CompleteFromSettlement` and `FailFromSettlement` do it themselves, and a review of P5-4 has to see that they do.

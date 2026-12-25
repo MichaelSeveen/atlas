@@ -110,7 +110,7 @@ Remediation is finished when all of these are true on `main`:
 | Database tests skipped in CI | all | 0: `test` passes on GitHub and fails on a skip | 0 |
 | Tests that assert on repository text | 59 | the policy tests are deleted (`c4b0c86`); not recounted | 0 |
 | PowerShell scripts | 58 | 0 | 0 |
-| Evidence files in the working tree | 136 | 0 | 0 (archived under tag `archive/process-v1`) |
+| Evidence files in the working tree | 136 | 0 | 0 (deleted; in the history at revision `ab82bcb`) |
 | Production Go lines | 18,813 | 18,088 | about 9,500, with more behaviour covered |
 | Operations with a contract-conformance test | 0 of 30 | 0 of 30 | all |
 | Operations that write an access-log line | 16 of 30 | 16 of 30 | all |

@@ -25,6 +25,9 @@ updates:
   - package-ecosystem: docker-compose
     directory: /deploy/local
     schedule: { interval: weekly, day: monday }
+    ignore:
+      - dependency-name: library/postgres   # PostgreSQL 18 until the plan is built (DECISIONS.md D-51)
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directories: ['/deploy/local', '/apps/web']   # where the two container files are
     schedule: { interval: weekly, day: monday }

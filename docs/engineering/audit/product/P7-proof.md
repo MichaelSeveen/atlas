@@ -10,9 +10,9 @@ Six slices, one pull request each:
 |---|---|---|
 | **P7-1** Load | a load generator with a constant arrival rate, a dataset made through the ledger, sessions for it, the server's own numbers | none |
 | **P7-2** Hot rows | what the accounts every payout touches cost, and what one busy wallet costs; shards if the rule says so | none |
-| **P7-3** Verification at size | `verify` at 1 and 10 million postings, and at 100 million where the disk allows it; incremental verification if the rule says so | none |
+| **P7-3** Verification at size | `verify` at 1 and 10 million postings, and at 100 million where the disk allows it; if the rule says so, the scheduled verification covers the whole ledger in pieces | none |
 | **P7-4** Failure drills | ten drills, each one command: kill, restore, cut off, exhaust | none |
-| **P7-5** Signed verification report | LED-034: a report of a verification run, signed, checked by one command, attested weekly | none |
+| **P7-5** Signed verification report | LED-034: a signed report of a verification every day, kept in a chain in the database; a command that names the first break; a copy anyone can check | none |
 | **P7-6** The write-up | the public claims with their evidence, what is not claimed, the demo script, the test that keeps the README true | none |
 
 No operation, schema, error code or event of the contract changes in this package, with one possible exception named in P7-1 (a bet).
@@ -35,7 +35,7 @@ No operation, schema, error code or event of the contract changes in this packag
 | DR-002 object storage versioning, immutability, inventory | not claimed: objects are not in the backup (P5-0) | — |
 | DR-003 rebuild from source | `task up` from a clean clone, timed once | P7-4, "Rebuild" |
 | DR-004 isolated restore to a chosen time | drill 3; the weekly `db:drill` | P7-4 drill 3 |
-| DR-005 reconcile journals, balances, holds, idempotency, inbox and outbox, objects, manifests, reports | `reconcile`, the end of every drill, which ends in `dbctl verify`, `dbctl audit verify --all` and `dbctl statements verify`. There is no inbox: a consumer is keyed by its effect | P7-4 |
+| DR-005 reconcile journals, balances, holds, idempotency, inbox and outbox, objects, manifests, reports | `reconcile`, the end of every drill, which ends in `dbctl verify`, `dbctl audit verify --all`, `dbctl reports verify` (from P7-5 on) and `dbctl statements verify`. There is no inbox: a consumer is keyed by its effect | P7-4 |
 | DR-006 measured RPO and RTO | drill 3 prints each stage | P7-4 drill 3 |
 | DR-007 failed-migration exercise | drill 7 | P7-4 drill 7 |
 | PERF-001 workload model | §P7-1, "Workloads" | P7-1 |
@@ -51,16 +51,16 @@ No operation, schema, error code or event of the contract changes in this packag
 | SEV-006 fuzz parsers, amounts, signatures, callbacks, CSV | `task fuzz`, weekly. There is no callback | P7-6 |
 | SEV-007 authorization matrix | `TestRolePermissionMatrix` (R4-3), by test and not by hand | P7-6 |
 | SEV-008 findings are tracked | a finding is an issue in the repository; the page says where | P7-6 |
-| POR-001 claims with evidence | README, "What is proven" | P7-6 test 44 |
+| POR-001 claims with evidence | README, "What is proven" | P7-6 test 58 |
 | POR-002 hosted demo that resets | not built | — |
 | POR-003 demo identities have least privilege | the personas of `db/seeds/dev.sql` hold one role each | P7-6 |
-| POR-004 documents match the revision | the claim test; `STATUS.md` | P7-6 test 44 |
+| POR-004 documents match the revision | the claim test; `STATUS.md` | P7-6 test 58 |
 | POR-005 OpenAPI and AsyncAPI validate | `task contracts` | P7-6 |
 | POR-006 tests list command, environment, duration, evidence | `PERFORMANCE.md`, `DEMO.md` | P7-6 |
 | POR-007 benchmark hardware, dataset, workload, commit, invariants | the report block | P7-1 |
 | POR-008 sanitized security evidence | `SECURITY-COVERAGE.md` names tests, not findings | P7-6 |
 | POR-009 limitations are explicit | README, "What is not claimed" | P7-6 |
-| LED-034 checksummed or signed verification report, stored immutably | P7-5 signs it. The store is a GitHub artifact kept for 90 days, which is weaker than an immutable store (§2) | P7-5 tests 39 to 43 |
+| LED-034 checksummed or signed verification report, stored immutably | P7-5 signs a report a day and chains them in an append-only table, in the next report and in the audit manifest. That is evidence of tampering and not immutable storage (§2) | P7-5 tests 46 to 57 |
 
 **Not in P7, and why**
 
@@ -111,7 +111,7 @@ Of the adversarial catalogue, ADV-DR-001 and ADV-DR-004 are drill 3; ADV-DR-002 
 
 **Nothing is tuned before it is measured** (`DECISIONS.md` 3.2, D-09; 3.10, D-31). P7-2, P7-3 and drill 8 each have a rule that was written before the measurement, and both branches to the line. The branch not taken is not built, and its text stays here.
 
-**P7 is not run in CI.** A shared runner measures its neighbours. The exceptions are the weekly restore and the signed report, which measure nothing.
+**P7 is not run in CI.** A shared runner measures its neighbours. The exceptions are the weekly restore and the copy of a signed report, which measure nothing.
 
 **An outcome is ended by evidence** (`DECISIONS.md` 5.10, 9.4). A drill never edits a row to finish. A payout for which no evidence exists stays open, and drill 2 requires that it does.
 
@@ -129,17 +129,21 @@ Of the adversarial catalogue, ADV-DR-001 and ADV-DR-004 are drill 3; ADV-DR-002 
 
 **Chosen by the plan: the mix.** `mixed` is 70 % balance and history reads, 15 % internal transfers, 5 % payouts and 10 % lists. The PRD's shares for merchants' payments and webhooks have nothing to go to, and went to the reads.
 
-**Chosen by the plan: decision thresholds.** Shards: 50 payouts a second, 50 ms at the 99th percentile. Incremental verification: the 5 s the worker's role allows a statement, at 10 million postings. A separate pool for reads: any 503, or a 99th percentile that doubles. The first is the design's, the second is P3-4's, the third is drill 8's.
+**Chosen by the plan: decision thresholds.** Shards: 50 payouts a second, 50 ms at the 99th percentile. Verification in pieces: the 5 s the worker's role allows a statement, at 10 million postings. A separate pool for reads: any 503, or a 99th percentile that doubles. The first is the design's, the second is P3-4's, the third is drill 8's.
 
-**Chosen by the plan: the worker's statement timeout is never lifted.** [P3-4](P3-transfers.md) says that the answer to a verification that approaches the 5 s limit is incremental verification and not a longer timeout, and P7-3 keeps to it. As soon as a full run does not end inside the role's limit, the worker's scheduled run reads only what is new. The full run is then `dbctl verify`, which an operator starts once a week, as the worker's role, with a statement timeout of its own that is stated on the command line. Nothing starts it by itself, a gauge shows how old the last one is, and P7-3 says so.
+**A ledger that outgrows the worker's statement limit is verified in pieces** (`DECISIONS.md` 5.12, D-44). The limit itself is never lifted for a routine run, as [P3-4](P3-transfers.md) says. As soon as a full run does not end inside the role's 5 s, the worker verifies the whole ledger piece by piece, each piece inside the limit, and begins again when it is through. No person starts anything. `dbctl verify` remains for a full run on demand, as the worker's role, with a statement timeout of its own that is stated on the command line.
+
+**Chosen by the plan: how a piece is cut, and no second check beside the pass.** P7-3 says why a piece is counted in postings and not in accounts, and why the worker does not also verify what changed lately.
 
 **Chosen by the plan: a hundred million postings are measured only where they fit.** The size is run when the disk has three times its estimate free, 141 GB. Otherwise `PERFORMANCE.md` records "not run: disk", with the free space found, and claims nothing about that size.
 
-**Chosen by the plan: what is said about a payout in the interval a restore loses.** A payout that was created and paid in that interval exists at the provider and not in the restored database. If its client sends it again, it is paid a second time. Atlas cannot prevent that after the loss; it can only find it, from the settlement file. `PERFORMANCE.md` and the README say this in these words, with no softer version beside it.
+**After a restore no payout is created until two people have looked** (`DECISIONS.md` 9.10, D-43). P4-6 has the pause, P5-4 the evidence, P6-10 the approval that ends it. Drills 3 and 7 go through all of it. `PERFORMANCE.md` and the README say what remains in these words, with no softer version beside them: "Creating payouts is refused after a restore until two people have compared the lost interval with the provider's evidence. A client that sends a lost payout again after that is paid twice."
 
-**Chosen by the plan: LED-034 is met by a signed and attested report, not by an immutable store.** The PRD asks for a report that is "stored immutably". What is built is a report signed with Ed25519, attested in a public log, and kept as a workflow artifact for 90 days. That is weaker: the artifact ends, and whoever administers the repository can delete it earlier. The attestation outlives it and proves a copy that somebody kept. The gap closes with an object store that holds each report under a retention lock its own administrator cannot lift; the local store (Garage, P5-0) offers none.
+**LED-034 is met by a chain in the database** (`DECISIONS.md` 5.13, D-45). The PRD asks for a report that is "stored immutably". What is built is a signed report whose digest is in an append-only table, in the next report and in the day's audit manifest. Changing or removing one shows. Nothing prevents it: this is evidence of tampering and not protection from it, and every page that mentions it says so. The copy that a workflow makes, attested and kept by GitHub for 90 days, is a convenience for people outside and not the record.
 
-**Chosen by the plan: the house rule changes first, alone.** The test of the README's claims reads repository files for a purpose `testing.md` §6 does not list. A change to a house rule is a pull request of its own (`DECISIONS.md` 2.7), and it is the first step of P7-6.
+**Chosen by the plan: one report a day, written by the worker.** A report for every run would be ninety-six a day that nobody reads. The day is what the audit manifest seals.
+
+**The house rule changes first, alone** (`DECISIONS.md` 3.19, D-46; 2.7). The test of the README's claims reads repository files for a purpose `testing.md` §6 does not list. The owner has approved the fourth purpose. The change is a pull request of its own and the first step of P7-6.
 
 **Chosen by the plan: what the report is signed with.** The report is signed with the key and key names of the audit manifests (P6-7), under a context string of its own, so neither signature can be passed off as the other.
 
@@ -402,10 +406,14 @@ import (
 const maxAnswer = 1 << 20
 
 // People is the file dbctl loadtest-sessions writes: synthetic customers with
-// a live session each. Its cookies are credentials. Never print a value of it.
+// a live session each, and four sessions of the workforce, each with the one
+// step-up its use needs. Its cookies are credentials. Never print a value of it.
 type People struct {
 	Customers []Person `json:"customers"`
-	Finance   string   `json:"finance"` // the session cookie of the finance operator
+	Finance   string   `json:"finance"`   // the finance operator, who registers a settlement file
+	Requester string   `json:"requester"` // operations, who asks that payouts go on (P6)
+	Approver  string   `json:"approver"`  // a risk analyst, who decides that
+	Executor  string   `json:"executor"`  // the requester again, who carries it out
 }
 
 // Person is one synthetic customer.
@@ -1648,7 +1656,8 @@ Go's HTTP client may repeat a request by itself when a kept connection turns out
 | `statement` | one statement in all three formats, of 90 days or `-days`, ending yesterday | P6-6's bet: what adding up an account's whole history costs |
 
 - A payout is NGN 100.00. P4-5's scenario table decides by the last two digits of the amount in minor units when `ATLAS_SIMULATOR_SEED` is 0, as it is in `dev.env`, and 00 is `accept`.
-- Transfers move one minor unit. The daily limit is 2,000,000,000, so no run reaches it.
+- Transfers move one minor unit, and a payout 10,000. A wallet's total for everything that leaves it in 24 hours is 2,000,000,000, and 1,000,000,000 of that may be payouts (P3-1, P4-4). A wallet would need 100,000 payouts in a day to be refused, so no run reaches either. The dataset's own transfers are journals without a row in `atlas_transfer`, which `atlas_wallet.outgoing` does not count.
+- No workload saves a beneficiary. The dataset does: each of its 2,000 is one notice to one customer (P4-8), which waits in the outbox until a worker runs. See "Running it", point 2.
 - `listTransfers` answers short pages: the dataset's transfer journals have no row in `atlas_transfer`. The report's reader must know that, so `PERFORMANCE.md` says it.
 - In `transfers-hot-sender` one session sends everything. **A bet:** one session cannot slow the others, and session routes keep no rate limit (`http.md` H-12). The measurement is `mixed` alone and then `mixed` beside `transfers-hot-sender` in a second terminal, at the highest rate the latter sustains. If the 99th percentile of `getWalletBalance` in `mixed` more than doubles, take the change P3's risk list names: the limiter of R3-4 keyed by principal in front of `a.command`, 20 commands a second with a fallback of 20, and `createTransfer` and `createExternalTransfer` gain `429` in the contract first.
 
@@ -2127,8 +2136,8 @@ func seedPayable(ctx context.Context, api *pgxpool.Pool, payouts *payout.Service
 
 // mintSessions signs customers in and writes their sessions to path. Every
 // customer's session carries a step-up for a payout, unless stepUp is false.
-// The finance operator's always carries the one for registering a settlement
-// file (P5-2).
+// The workforce's always carry theirs: a session holds one step-up at a time, so
+// the member of operations who asks for an approval and executes it has two.
 func mintSessions(ctx context.Context, owner *pgx.Conn, api *pgxpool.Pool, sessions *identity.Sessions,
 	n int, stepUp bool, path string, now time.Time,
 ) error {
@@ -2158,21 +2167,32 @@ func mintSessions(ctx context.Context, owner *pgx.Conn, api *pgxpool.Pool, sessi
 			Cookie: cookie, Wallet: c.Wallet.String(), Beneficiary: beneficiary.String(),
 		})
 	}
-	var finance identity.PrincipalID
-	err = owner.QueryRow(ctx, `
-		SELECT principal_id FROM atlas_identity.principal_roles
-		WHERE role_id = 'finance_operator' AND status = 'active'
-		ORDER BY principal_id LIMIT 1`).Scan(&finance)
-	if err != nil {
-		return fmt.Errorf("find the finance operator: %w", err)
-	}
-	// Level 2 is what a workforce sign-in asks for (D-10).
-	people.Finance, err = mintOne(ctx, api, sessions, identity.Actor{
-		PrincipalID: finance, Kind: identity.KindWorkforce, Assurance: identity.AssuranceSteppedUp,
-		StepUp: identity.StepUpSettlementFilesImport, StepUpAt: now,
-	})
-	if err != nil {
-		return err
+	for _, staff := range []struct {
+		role   string
+		stepUp identity.StepUp
+		cookie *string
+	}{
+		{"finance_operator", identity.StepUpSettlementFilesImport, &people.Finance},
+		{"operations", identity.StepUpRequestResume, &people.Requester},
+		{"risk_analyst", identity.StepUpDecideApproval, &people.Approver},
+		{"operations", identity.StepUpExecuteApproval, &people.Executor},
+	} {
+		var member identity.PrincipalID
+		err := owner.QueryRow(ctx, `
+			SELECT principal_id FROM atlas_identity.principal_roles
+			WHERE role_id = $1 AND status = 'active'
+			ORDER BY principal_id LIMIT 1`, staff.role).Scan(&member)
+		if err != nil {
+			return fmt.Errorf("find a member of the workforce with the role %s: %w", staff.role, err)
+		}
+		// Level 2 is what a workforce sign-in asks for (D-10).
+		*staff.cookie, err = mintOne(ctx, api, sessions, identity.Actor{
+			PrincipalID: member, Kind: identity.KindWorkforce, Assurance: identity.AssuranceSteppedUp,
+			StepUp: staff.stepUp, StepUpAt: now,
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return writePeople(path, people)
 }
@@ -2272,7 +2292,7 @@ func (f loadFile) print(w io.Writer, asJSON bool) error {
 
 - `cmd/dbctl/main.go` gains three commands. Each starts with the same check, before any connection is opened: `ATLAS_ENV` is `local` or `test`, or the error names the variable. It is the only thing between a database password and a session with a step-up nobody made, so it comes first in each command and test 10 holds it.
   - `loadtest-seed -wallets N -postings M -writers W -seed S`: `parseLoadSeed`, `seedLoad`, then `seedPayable` for the first `min(payable, N)` customers.
-  - `loadtest-sessions -customers N -step-up=true -out PATH`: `mintSessions`.
+  - `loadtest-sessions -customers N -step-up=true -out PATH`: `mintSessions`. The four workforce sessions belong to the personas P5-5 and P6-9 added to `db/seeds/dev.sql`; without one of them the command fails and names the role.
   - `loadtest-file -lines N -json`: `putLoadFile` with `objects.NewID()` and, as `id`, the first eight characters of `rand.Text()` in lower case.
 - They read, beside what `dbctl` has:
   - `ATLAS_DATABASE_URL`, because sessions, beneficiaries and funding instructions are written by the API's role, and the identity keys, both with the parsers of `cmd/api/config.go`;
@@ -2281,7 +2301,7 @@ func (f loadFile) print(w io.Writer, asJSON bool) error {
 
   Move a parser two programs need into `internal/platform/env` or the module that owns the setting; do not copy it.
 - `payout.New` (P4-4) takes the clock, the authorizer, a `*ledger.Ledger`, the sealing keys and the digest key: open the ledger on the API's pool, as `cmd/api` does. `settlement.New` (P5-1) takes the clock and the authorizer. Give both the clock that says `created`.
-- The programs that `perf:processes` and the drills start read `deploy/local/dev.env` whole, so `ATLAS_IDEMPOTENCY_HASH_KEY` and the sealing keys of the API and the opening keys of the worker (P4-2) reach them without a line here.
+- The programs that `perf:processes` and the drills start read `deploy/local/dev.env` whole, so `ATLAS_IDEMPOTENCY_HASH_KEY` and the sealing keys of the API, and the opening keys (P4-2) and `ATLAS_MAIL_URL` and `ATLAS_MAIL_SECRET` (P4-8) of the worker, reach them without a line here. The simulator answers for the mail service too, at the same address: a worker that runs without it gives its notices up after their attempts, and `reconcile` counts those as messages given up.
 - `payout.Service.CreateBeneficiary`, `settlement.Service.CreateInstruction` and `objects.Store.Put` are called as P4-2, P5-1 and P5-0 define them. If the merged code has another name, the merged code wins.
 - Opening a wallet locks no balance row, so a hundred of them in one transaction break no lock order (G-29). Every journal has a transaction of its own.
 
@@ -2661,7 +2681,7 @@ In `cmd/dbctl` and `internal/identity` (`pgtest`):
 
 9. `TestLoadTestSeedObeysTheLedger` — 40 wallets, 1,000 postings, 4 writers: `sum(posting_seq)` is 1,000, 460 journals of type `transfer`, 40 of type `deposit`; `AssertConsistent`. A second run is refused and changes nothing.
 10. `TestLoadTestCommandsRefuseOtherEnvironments` — `ATLAS_ENV` absent, `staging` and `production-reference`: each of the three commands fails, names the variable and opens no connection. P5-0's `TestAProcessReadsNoStoreKeyButItsOwn`, as P6-6 extends it, gains the two settings of `ATLAS_LOADTEST_OBJECTS_`: neither the API, the worker nor the simulator asks for them, and the five key identifiers of `dev.env` differ, and the five secrets.
-11. `TestMintedSessionIsAnOrdinarySession` — the minted cookie passes `Sessions.Authenticate`; the actor has the customer's organization and, when asked, a step-up for `payout.create` that `SteppedUpFor` accepts at 4 min 59 s and refuses at 5 min; the eleventh session ends the first (`DECISIONS.md` 6.8). The finance operator's registers a settlement file, and with a clock 5 min later gets `STEP_UP_REQUIRED`.
+11. `TestMintedSessionIsAnOrdinarySession` — the minted cookie passes `Sessions.Authenticate`; the actor has the customer's organization and, when asked, a step-up for `payout.create` that `SteppedUpFor` accepts at 4 min 59 s and refuses at 5 min; the eleventh session ends the first (`DECISIONS.md` 6.8). The finance operator's registers a settlement file, and with a clock 5 min later gets `STEP_UP_REQUIRED`. The requester's and the executor's belong to one principal and the approver's to another.
 12. `TestLoadFileIsImportable` — `buildLoadFile` with 1,000 lines and three references passes P5-2's validating pass; with 2,000,000 lines it is refused for its size.
 
 In `internal/platform/diag`:
@@ -2673,7 +2693,7 @@ In `internal/platform/diag`:
 **Running it**
 
 1. Commit first: a report from a changed tree says so and is not recorded.
-2. `task perf:data`, then `task perf:processes` in one terminal and the workload in another. Nothing else runs on the machine. The dataset's audit entries begin 90 days ago, so the worker of P6-7 seals about 90 days in its first minutes: wait until `SELECT max(day) FROM atlas_platform.audit_manifests` is yesterday (in the first ten minutes of a UTC day, the day before) before the first measured run.
+2. `task perf:data`, then `task perf:processes` in one terminal and the workload in another. Nothing else runs on the machine. The dataset's audit entries begin 90 days ago, so the worker of P6-7 seals about 90 days in its first minutes: wait until `SELECT max(day) FROM atlas_platform.audit_manifests` is yesterday (in the first ten minutes of a UTC day, the day before) before the first measured run. The dataset's 2,000 notices (P4-8) go out in the same minutes, to the simulator that `perf:processes` starts: wait also until `SELECT count(*) FROM atlas_platform.outbox WHERE processed_at IS NULL AND quarantined_at IS NULL` is 0, or they are in the *Outbox* line of the run.
 3. Run each workload twice. The first run after `perf:processes` starts is the cold one, the second the warm one; record both and say which is which. For a cold database cache as well, restart the container before the first.
 4. Raise `RATE` by half until the run drops arrivals, answers 503 or no longer keeps p99 under the target, and record the last rate that did not. That rate, with what ran out first (processor, pool, a lock, the disk), is the result. A run whose own lateness has a p99 above 5 ms measured the generator: say that instead.
 5. Do 1 to 4 with the local dataset. Repeat `transfers-disjoint`, `reads` and `mixed` with `WALLETS=200000 POSTINGS=5000000`.
@@ -3238,68 +3258,376 @@ At each size: run `task perf:verify` three times, restarting the container befor
 | Full run | Do |
 |---|---|
 | 5 s or less, the worker's `statement_timeout` | **Branch A**: the scheduled run stays a full one |
-| over 5 s | **Branch B**: the scheduled run is incremental, from a watermark. The full run is `dbctl verify`, once a week, with its own explicit limit |
+| over 5 s | **Branch B**: the scheduled run verifies the whole ledger in pieces, each inside the limit (`DECISIONS.md` 5.12) |
 
 There is no third row. The worker's limit is not raised for a routine run, whatever the measurement says (§2).
 
-**A bet:** a full verification of 10,000,000 postings ends within 5 s. The measurement is the one above; the other way is branch B. Three passes over ten million rows in 5 s would be quick for this machine, so expect to build branch B.
+**A bet:** a full verification of 10,000,000 postings ends within 5 s. The measurement is the one above; the other way is branch B. Expect to lose it: in a trial on PostgreSQL 18.7 with 3 GB of memory a full run over 10,000,000 postings took 106 to 108 s.
 
-**Branch A.** No code changes. `docs/runbooks/LEDGER_VARIANCE.md` gains two sentences: a scheduled run that its time limit ends counts as `error` and has checked nothing; run `dbctl verify`, which has a limit of its own, and then build branch B of P7-3. Test 22 holds the first half.
+**Branch A.** No code changes. `docs/runbooks/LEDGER_VARIANCE.md` gains two sentences: a scheduled run that its time limit ends counts as `error` and has checked nothing; run `dbctl verify`, which has a limit of its own, and then build branch B of P7-3. Tests 22 and 23 belong to it.
 
-**Branch B.** A clean run leaves, for each account, how far it has checked and the totals up to there. The next run reads only what was posted since. It keeps the totals of both sides and not the balance, because `debit_total` and `credit_total` are checked apart and the balance follows from them.
+**Branch B.** A *pass* walks the whole ledger, a *piece* at a time. It reads all accounts in the order of `account_id`, then all journals in the order of `journal_id`, then adds up all balances once. When it has ended, the next tick begins another. Nobody starts anything.
+
+*What a piece is.* A contiguous range, given by where the last piece stopped and by how many rows this one may read. For accounts the rows are postings, read in the order of `(account_id, account_seq)`, which is an index that exists. A range of accounts alone would not do: a platform account has a posting for every deposit or payout there ever was, and one such account outgrows any limit. Accounts without postings cost something as well, so a piece also ends after as many accounts as it may read postings. And a piece may end inside an account. It then keeps how far it came and what the postings add up to until there, and the next piece goes on from that. This is safe because a posting never changes and a new one gets a higher number: what was added up stays added up. The balance is compared by the piece that reaches the account's end, in the statement that reads its last postings.
+
+*How large a piece is.* The first ever reads 10,000 rows. After each full one the next is set to what would have taken two seconds, at most double and at least half of the last, never under 1,000 nor over 1,000,000. The two walks keep a size each, because they do not cost the same. The numbers come from the durations the pieces themselves record; nothing estimates. Two seconds leave room for a disk that is suddenly two and a half times slower. A piece that does run into the limit is undone whole, its cursor has not moved, and the worker halves the size in a transaction of its own and goes on from the same place.
+
+*What a piece proves, on one snapshot of its own.*
+
+| Piece | For everything in its range |
+|---|---|
+| accounts | the balance row exists; its two totals and its sequence are what the postings give; the sequence has no gap; each posting's balance follows from the one before; the amount held is what the active holds reserve |
+| journals | at least two lines, debits equal credits, one currency |
+| the last one | over all balance rows at one instant, debits equal credits in each currency |
+
+*What a pass proves, and why.* Take everything that was committed before the pass began. Every such account is in exactly one range, because the ranges follow each other without a gap and an account never changes its identifier; so is every such journal. For each account its piece shows that at the piece's instant the balance was what the postings say, and for each journal that it balances. A full run says no more about an account than this. A transfer that commits between two pieces does no harm: it changes a balance and adds a posting in one transaction, so a snapshot has both or neither.
+
+*Zero-sum per currency* is the one invariant about all accounts together. Adding up what the pieces read cannot prove it: account X may be read before a transfer and account Y after it, and the sums then differ by an amount that was never wrong. It does follow by argument from the other two: if every journal balances in one currency, all postings add up to zero, and if every balance equals its postings, so do the balances. The last piece does not rely on the argument. It reads every balance row in one statement and adds them up. It reads one row for each account and no posting, which for 100,002 accounts took 0.08 s in memory and 2.4 s from a cold disk. Halving cannot help this piece. If it runs into the limit the next attempt finds the pages in memory; if it never ends, the pass stays open and `proven_since` stops moving. That number of accounts is a finding for the owner.
+
+*What stays unproven.*
+
+- There is no instant at which all accounts were seen to agree with their postings. The report of P7-5 says so in these words.
+- Damage done behind the cursor is found by the next pass and not by this one. `atlas.ledger.verify.proven_since` says how old the proof in use can be.
+- The zero-sum shows that something is wrong and not where. It names a currency, so it freezes nobody.
+- As with a full run: a posting and a balance that are wrong in the same way, and a journal that is balanced and should not exist, are not found by adding up.
+
+*No separate check of what changed lately.* The worker does not also verify, on each tick, the accounts touched since the last one. That would be a second way to verify, with rules of its own about what "since" means between servers' clocks, and it would prove nothing a pass does not. What it would buy is time: a wrong posting found in fifteen minutes instead of at the end of the pass. At ten million postings a pass takes from two hours to about a day of the worker's ticks (below), and a larger setting shortens it. And it looks in the wrong place. A wrong posting by the ledger's own functions meets the table's constraints first (P1-1). What verification is there to find is a change made around them, and that may be to an account nobody has touched for a year. If a pass ever takes longer than three days with the setting below at its maximum, this is the first thing to reconsider, with the owner.
 
 ```sql
--- file: db/migrations/NNNN_ledger_verification_watermarks.sql
--- A clean verification leaves a watermark for each account. A recent run
--- checks only what was posted after it; a full run ignores it and renews it.
+-- file: db/migrations/NNNN_ledger_verification_pieces.sql
+-- The scheduled verification works in pieces. A pass walks all accounts, then
+-- all journals, then adds up the balances once. Its row holds the cursor.
 
 SET LOCAL ROLE atlas_ledger_owner;
 
-CREATE TABLE atlas_ledger.verification_watermarks (
-    account_id          uuid   NOT NULL,
-    run_id              uuid   NOT NULL,  -- the run that proved it
-    posting_seq         bigint NOT NULL,  -- every posting of the account up to this one was checked
-    posted_debit_minor  bigint NOT NULL,  -- and these are their totals
-    posted_credit_minor bigint NOT NULL,
-    CONSTRAINT verification_watermarks_pkey PRIMARY KEY (account_id),
-    CONSTRAINT verification_watermarks_account_id_fkey
-        FOREIGN KEY (account_id) REFERENCES atlas_ledger.accounts (account_id),
-    CONSTRAINT verification_watermarks_run_id_fkey
-        FOREIGN KEY (run_id) REFERENCES atlas_ledger.verification_runs (run_id),
-    CONSTRAINT verification_watermarks_posting_seq_check CHECK (posting_seq >= 1)
+CREATE TABLE atlas_ledger.verification_passes (
+    pass_id      uuid        NOT NULL,
+    started_at   timestamptz NOT NULL,
+    finished_at  timestamptz,           -- when its last piece began; NULL while the pass is open
+    walk         text        NOT NULL,  -- what the next piece reads
+    -- The cursor of the accounts. Every account before account_id is done.
+    -- When account_seq is NULL, account_id is done too. When it is not, that
+    -- account was too large for one piece: it is checked up to account_seq,
+    -- and the three amounts are what its postings add up to that far.
+    account_id   uuid        NOT NULL,
+    account_seq  bigint,
+    debit_minor  bigint,
+    credit_minor bigint,
+    balance_minor bigint,
+    journal_id   uuid        NOT NULL,  -- the cursor of the journals: done up to here
+    account_rows bigint      NOT NULL,  -- postings the next piece of accounts may read
+    journal_rows bigint      NOT NULL,  -- journals the next piece of journals may read
+    pieces       integer     NOT NULL,
+    variances    bigint      NOT NULL,
+    CONSTRAINT verification_passes_pkey PRIMARY KEY (pass_id),
+    CONSTRAINT verification_passes_walk_check CHECK (walk IN ('accounts', 'journals', 'totals')),
+    CONSTRAINT verification_passes_account_seq_check
+        CHECK (num_nulls(account_seq, debit_minor, credit_minor, balance_minor) IN (0, 4)),
+    CONSTRAINT verification_passes_account_rows_check CHECK (account_rows BETWEEN 1000 AND 1000000),
+    CONSTRAINT verification_passes_journal_rows_check CHECK (journal_rows BETWEEN 1000 AND 1000000)
 );
-CREATE INDEX verification_watermarks_run_id_idx ON atlas_ledger.verification_watermarks (run_id);
+-- At most one pass is open.
+CREATE UNIQUE INDEX verification_passes_finished_at_key
+    ON atlas_ledger.verification_passes (finished_at) NULLS NOT DISTINCT WHERE finished_at IS NULL;
+CREATE INDEX verification_passes_started_at_idx ON atlas_ledger.verification_passes (started_at);
 
-GRANT SELECT ON atlas_ledger.verification_watermarks TO atlas_api, atlas_worker, atlas_reporting_read;
+GRANT SELECT ON atlas_ledger.verification_passes TO atlas_api, atlas_worker, atlas_reporting_read;
 
+-- A piece is a run like any other, so its variances have a run to belong to.
+-- A run without a pass is a full one, which every run before this file was.
 ALTER TABLE atlas_ledger.verification_runs
-    ADD COLUMN full_run boolean NOT NULL DEFAULT true;  -- every run before this file was one
--- No index for the newest full run: P6-4's on (started_at, run_id) is read
--- backwards, and a week holds under 700 runs.
+    ADD COLUMN pass_id   uuid,
+    ADD COLUMN piece_no  integer,
+    ADD COLUMN walk      text,
+    ADD COLUMN rows_read bigint,   -- postings of accounts, journals, or balances
+    ADD COLUMN took_ms   bigint,
+    ADD CONSTRAINT verification_runs_pass_id_fkey
+        FOREIGN KEY (pass_id) REFERENCES atlas_ledger.verification_passes (pass_id),
+    ADD CONSTRAINT verification_runs_pass_id_piece_no_key UNIQUE (pass_id, piece_no),
+    ADD CONSTRAINT verification_runs_piece_check
+        CHECK (num_nulls(pass_id, piece_no, walk, rows_read, took_ms) IN (0, 5));
+CREATE INDEX verification_runs_full_started_at_idx
+    ON atlas_ledger.verification_runs (started_at) WHERE pass_id IS NULL;
 
--- Ends a run: stops the accounts it found something about, takes their
--- watermarks away so that the next run starts them from nothing, and writes
--- the run's totals.
-CREATE FUNCTION atlas_ledger._finish_verification(
-    p_run_id uuid,
-    OUT o_accounts  bigint,
-    OUT o_variances bigint
-)
+-- The last piece can find that a currency does not add up to zero. That is
+-- about no account and no journal.
+ALTER TABLE atlas_ledger.verification_variances
+    ADD COLUMN currency text,
+    DROP CONSTRAINT verification_variances_run_id_kind_account_id_journal_id_key,
+    ADD CONSTRAINT verification_variances_run_id_kind_subject_key
+        UNIQUE NULLS NOT DISTINCT (run_id, kind, account_id, journal_id, currency),
+    DROP CONSTRAINT verification_variances_kind_check,
+    ADD CONSTRAINT verification_variances_kind_check CHECK (kind IN (
+        'missing_balance', 'debit_total', 'credit_total', 'sequence', 'sequence_gap',
+        'running_balance', 'journal', 'held_total', 'currency_total'
+    )),
+    DROP CONSTRAINT verification_variances_account_id_journal_id_check,
+    ADD CONSTRAINT verification_variances_subject_check
+        CHECK (num_nonnulls(account_id, journal_id, currency) = 1);
+-- unfreeze_account asks by account.
+CREATE INDEX verification_variances_account_id_idx
+    ON atlas_ledger.verification_variances (account_id) WHERE account_id IS NOT NULL;
+CREATE INDEX verification_variances_journal_id_idx
+    ON atlas_ledger.verification_variances (journal_id) WHERE journal_id IS NOT NULL;
+
+-- A piece adds up the active holds of its accounts and must not read the
+-- finished ones, which only grow in number.
+CREATE INDEX holds_account_id_active_idx ON atlas_ledger.holds (account_id) WHERE status = 'active';
+
+-- The size of the next piece, from the size and the duration of this one:
+-- what would have taken two seconds, but never more than twice or less than
+-- half of this one, and between a thousand and a million.
+CREATE FUNCTION atlas_ledger._next_rows(p_rows bigint, p_took_ms bigint) RETURNS bigint
+LANGUAGE sql
+IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT least(1000000, greatest(1000,
+           least(p_rows * 2, greatest(p_rows / 2, p_rows * 2000 / greatest(p_took_ms, 1)))));
+$$;
+
+-- Returns the open pass, locked. Opens one when there is none, with the sizes
+-- the last one ended with.
+CREATE FUNCTION atlas_ledger._open_pass(p_pass_id uuid, p_now timestamptz)
+RETURNS atlas_ledger.verification_passes
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-    v_affected uuid[];
+    v_pass atlas_ledger.verification_passes%ROWTYPE;
+    v_account_rows bigint;
+    v_journal_rows bigint;
 BEGIN
+    SELECT p.* INTO v_pass
+      FROM atlas_ledger.verification_passes p
+     WHERE p.finished_at IS NULL
+       FOR UPDATE;
+    IF FOUND THEN
+        RETURN v_pass;
+    END IF;
+    SELECT p.account_rows, p.journal_rows INTO v_account_rows, v_journal_rows
+      FROM atlas_ledger.verification_passes p
+     ORDER BY p.started_at DESC
+     LIMIT 1;
+    INSERT INTO atlas_ledger.verification_passes AS p
+        (pass_id, started_at, walk, account_id, journal_id, account_rows, journal_rows, pieces, variances)
+    VALUES
+        (p_pass_id, p_now, 'accounts', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000',
+         coalesce(v_account_rows, 10000), coalesce(v_journal_rows, 10000), 0, 0)
+    RETURNING p.* INTO v_pass;
+    RETURN v_pass;
+END;
+$$;
+
+-- Verifies the next piece of the open pass, or the first of a new one, and
+-- moves the cursor, all in the caller's transaction: either the piece's
+-- result and the new cursor are there, or neither is.
+--
+-- What is checked is what verify checks, and the held amounts as verify_holds
+-- does. Each walk is one statement and so sees one snapshot.
+CREATE FUNCTION atlas_ledger.verify_piece(
+    p_run_id  uuid,
+    p_pass_id uuid,         -- used when this piece opens a pass
+    p_now     timestamptz,
+    OUT o_pass_id   uuid,
+    OUT o_ended     boolean,  -- this was the pass's last piece
+    OUT o_accounts  bigint,   -- accounts finished by this piece
+    OUT o_variances bigint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+SET plan_cache_mode = force_custom_plan  -- a plan for these bounds, not for bounds in general
+-- PostgreSQL cannot tell how many identifiers lie between two others and takes
+-- a narrow range for one row. A nested loop is right for one row, and reads the
+-- range again for each of the 200,000 there really are.
+SET enable_nestloop = off
+AS $$
+DECLARE
+    v_began    timestamptz := clock_timestamp();  -- a duration, not a time of business
+    v_pass     atlas_ledger.verification_passes%ROWTYPE;
+    v_max      CONSTANT uuid := 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+    v_walk     text;
+    v_edge     uuid;
+    v_read     bigint;
+    v_cut      uuid;    -- the account the piece ended inside of
+    v_seq      bigint;
+    v_debit    bigint;
+    v_credit   bigint;
+    v_balance  bigint;
+    v_journals uuid[];
+    v_affected uuid[];
+    v_took     bigint;
+BEGIN
+    v_pass := atlas_ledger._open_pass(p_pass_id, p_now);
+    v_walk := v_pass.walk;
+    o_pass_id := v_pass.pass_id;
+    o_ended := false;
+    o_accounts := 0;
+
+    INSERT INTO atlas_ledger.verification_runs
+        (run_id, started_at, accounts_checked, variances, pass_id, piece_no, walk, rows_read, took_ms)
+    VALUES (p_run_id, p_now, 0, 0, v_pass.pass_id, v_pass.pieces + 1, v_walk, 0, 0);
+
+    IF v_walk = 'accounts' THEN
+        -- Accounts without postings cost something too, so their number is
+        -- bounded as well. No row: fewer than that are left.
+        SELECT a.account_id INTO v_edge
+          FROM atlas_ledger.accounts a
+         WHERE a.account_id > v_pass.account_id
+         ORDER BY a.account_id
+        OFFSET v_pass.account_rows - 1 LIMIT 1;
+
+        WITH slice AS MATERIALIZED (
+            SELECT p.account_id, p.account_seq, p.side, p.amount_minor, p.balance_after_minor
+              FROM atlas_ledger.postings p
+             WHERE (p.account_id, p.account_seq)
+                   > (v_pass.account_id, coalesce(v_pass.account_seq, 9223372036854775807))
+               AND p.account_id <= coalesce(v_edge, v_max)
+             ORDER BY p.account_id, p.account_seq
+             LIMIT v_pass.account_rows
+        ), size AS (
+            SELECT count(*) AS n FROM slice
+        ), cut AS (  -- a full slice may have ended inside an account
+            SELECT s.account_id, s.account_seq, s.balance_after_minor
+              FROM slice s
+             WHERE (SELECT z.n FROM size z) = v_pass.account_rows
+             ORDER BY s.account_id DESC, s.account_seq DESC
+             LIMIT 1
+        ), chained AS (
+            SELECT s.account_id, s.account_seq, s.side, s.amount_minor,
+                   s.account_seq <> 1 + lag(s.account_seq, 1,
+                       CASE WHEN s.account_id = v_pass.account_id THEN v_pass.account_seq ELSE 0 END) OVER w AS gap,
+                   s.balance_after_minor <> lag(s.balance_after_minor, 1,
+                       CASE WHEN s.account_id = v_pass.account_id THEN v_pass.balance_minor ELSE 0 END) OVER w
+                       + CASE WHEN s.side = a.normal_side THEN s.amount_minor ELSE -s.amount_minor END AS broken
+              FROM slice s
+              JOIN atlas_ledger.accounts a ON a.account_id = s.account_id
+            WINDOW w AS (PARTITION BY s.account_id ORDER BY s.account_seq)
+        ), added AS (
+            SELECT c.account_id,
+                   coalesce(sum(c.amount_minor) FILTER (WHERE c.side = 'debit'), 0)::bigint  AS debit_minor,
+                   coalesce(sum(c.amount_minor) FILTER (WHERE c.side = 'credit'), 0)::bigint AS credit_minor,
+                   max(c.account_seq) AS last_seq,
+                   bool_or(c.gap)     AS gap,
+                   bool_or(c.broken)  AS broken
+              FROM chained c
+             GROUP BY c.account_id
+        ), reserved AS (
+            SELECT h.account_id, sum(h.amount_minor - h.captured_minor) AS held_minor
+              FROM atlas_ledger.holds h
+             WHERE h.status = 'active'
+               AND h.account_id >= v_pass.account_id AND h.account_id <= coalesce(v_edge, v_max)
+             GROUP BY h.account_id
+        ), totals AS (
+            SELECT a.account_id,
+                   CASE WHEN a.account_id = v_pass.account_id THEN v_pass.debit_minor  ELSE 0 END + coalesce(d.debit_minor, 0)  AS debit_minor,
+                   CASE WHEN a.account_id = v_pass.account_id THEN v_pass.credit_minor ELSE 0 END + coalesce(d.credit_minor, 0) AS credit_minor,
+                   coalesce(d.last_seq, CASE WHEN a.account_id = v_pass.account_id THEN v_pass.account_seq ELSE 0 END) AS last_seq,
+                   coalesce(d.gap, false)    AS gap,
+                   coalesce(d.broken, false) AS broken
+              FROM atlas_ledger.accounts a
+              LEFT JOIN added d ON d.account_id = a.account_id
+             WHERE a.account_id >= v_pass.account_id
+               AND (a.account_id > v_pass.account_id OR v_pass.account_seq IS NOT NULL)
+               AND a.account_id <= coalesce((SELECT c.account_id FROM cut c), v_edge, v_max)
+        ), compared AS (  -- every account that is finished by this piece
+            SELECT t.account_id,
+                   CASE
+                       WHEN b.account_id IS NULL                  THEN 'missing_balance'
+                       WHEN b.posted_debit_minor  <> t.debit_minor  THEN 'debit_total'
+                       WHEN b.posted_credit_minor <> t.credit_minor THEN 'credit_total'
+                       WHEN b.posting_seq <> t.last_seq             THEN 'sequence'
+                   END AS kind,
+                   b.held_minor <> coalesce(r.held_minor, 0) AS misheld
+              FROM totals t
+              LEFT JOIN atlas_ledger.balances b ON b.account_id = t.account_id
+              LEFT JOIN reserved r ON r.account_id = t.account_id
+             WHERE NOT EXISTS (SELECT 1 FROM cut c WHERE c.account_id = t.account_id)
+        ), found AS (
+            INSERT INTO atlas_ledger.verification_variances (run_id, kind, account_id)
+            SELECT p_run_id, c.kind, c.account_id FROM compared c WHERE c.kind IS NOT NULL
+            UNION ALL
+            SELECT p_run_id, 'held_total', c.account_id FROM compared c WHERE c.misheld
+            UNION ALL
+            SELECT p_run_id, 'sequence_gap', t.account_id FROM totals t WHERE t.gap
+            UNION ALL
+            SELECT p_run_id, 'running_balance', t.account_id FROM totals t WHERE t.broken
+        )
+        SELECT z.n, (SELECT count(*) FROM compared), c.account_id, c.account_seq, t.debit_minor, t.credit_minor, c.balance_after_minor
+          INTO v_read, o_accounts, v_cut, v_seq, v_debit, v_credit, v_balance
+          FROM size z
+          LEFT JOIN cut c ON true
+          LEFT JOIN totals t ON t.account_id = c.account_id;
+
+        v_pass.account_id := coalesce(v_cut, v_edge, v_max);
+        v_pass.account_seq := v_seq;
+        v_pass.debit_minor := v_debit;
+        v_pass.credit_minor := v_credit;
+        v_pass.balance_minor := v_balance;
+        IF v_cut IS NULL AND v_edge IS NULL THEN
+            v_pass.walk := 'journals';
+        END IF;
+
+    ELSIF v_walk = 'journals' THEN
+        SELECT j.journal_id INTO v_edge
+          FROM atlas_ledger.journals j
+         WHERE j.journal_id > v_pass.journal_id
+         ORDER BY j.journal_id
+        OFFSET v_pass.journal_rows - 1 LIMIT 1;
+
+        -- At least two lines, balanced, in one currency.
+        WITH checked AS (
+            SELECT j.journal_id,
+                   count(p.line_no) < 2
+                   OR coalesce(sum(p.amount_minor) FILTER (WHERE p.side = 'debit'), 0)
+                      <> coalesce(sum(p.amount_minor) FILTER (WHERE p.side = 'credit'), 0)
+                   OR bool_or(p.currency <> j.currency) AS bad
+              FROM atlas_ledger.journals j
+              LEFT JOIN atlas_ledger.postings p
+                ON p.journal_id = j.journal_id
+               -- Said twice, because the planner does not carry a range across a join.
+               AND p.journal_id > v_pass.journal_id AND p.journal_id <= coalesce(v_edge, v_max)
+             WHERE j.journal_id > v_pass.journal_id AND j.journal_id <= coalesce(v_edge, v_max)
+             GROUP BY j.journal_id, j.currency
+        ), found AS (
+            INSERT INTO atlas_ledger.verification_variances (run_id, kind, journal_id)
+            SELECT p_run_id, 'journal', c.journal_id FROM checked c WHERE c.bad
+        )
+        SELECT count(*) INTO v_read FROM checked;
+
+        v_pass.journal_id := coalesce(v_edge, v_max);
+        IF v_edge IS NULL THEN
+            v_pass.walk := 'totals';
+        END IF;
+
+    ELSE
+        -- What the pieces cannot show: every balance at one instant.
+        WITH sums AS (
+            SELECT a.currency, count(*) AS n, sum(b.posted_debit_minor) <> sum(b.posted_credit_minor) AS bad
+              FROM atlas_ledger.balances b
+              JOIN atlas_ledger.accounts a ON a.account_id = b.account_id
+             GROUP BY a.currency
+        ), found AS (
+            INSERT INTO atlas_ledger.verification_variances (run_id, kind, currency)
+            SELECT p_run_id, 'currency_total', s.currency FROM sums s WHERE s.bad
+        )
+        SELECT coalesce(sum(s.n), 0)::bigint INTO v_read FROM sums s;
+        o_ended := true;
+    END IF;
+
+    -- Stop the affected accounts, as verify does and in the same order.
+    SELECT array_agg(v.journal_id) INTO v_journals
+      FROM atlas_ledger.verification_variances v
+     WHERE v.run_id = p_run_id AND v.journal_id IS NOT NULL;
     SELECT array_agg(DISTINCT x.account_id) INTO v_affected
       FROM (SELECT v.account_id
               FROM atlas_ledger.verification_variances v
              WHERE v.run_id = p_run_id AND v.account_id IS NOT NULL
             UNION ALL
             SELECT p.account_id
-              FROM atlas_ledger.verification_variances v
-              JOIN atlas_ledger.postings p ON p.journal_id = v.journal_id
-             WHERE v.run_id = p_run_id) AS x;
+              FROM atlas_ledger.postings p
+             WHERE p.journal_id = ANY (v_journals)) AS x;
 
     PERFORM 1
        FROM atlas_ledger.balances b
@@ -3311,211 +3639,135 @@ BEGIN
        SET status = 'frozen'
      WHERE a.status = 'active' AND a.account_id = ANY (v_affected);
 
-    DELETE FROM atlas_ledger.verification_watermarks w WHERE w.account_id = ANY (v_affected);
-
-    SELECT count(*) INTO o_accounts FROM atlas_ledger.accounts;
     SELECT count(*) INTO o_variances FROM atlas_ledger.verification_variances v WHERE v.run_id = p_run_id;
+    v_took := ceil(extract(epoch FROM clock_timestamp() - v_began) * 1000);
 
     UPDATE atlas_ledger.verification_runs r
-       SET accounts_checked = o_accounts, variances = o_variances
+       SET accounts_checked = o_accounts, variances = o_variances, rows_read = v_read, took_ms = v_took
      WHERE r.run_id = p_run_id;
+
+    -- Only a full piece says how long a full piece takes.
+    UPDATE atlas_ledger.verification_passes p
+       SET walk = v_pass.walk,
+           account_id = v_pass.account_id, account_seq = v_pass.account_seq,
+           debit_minor = v_pass.debit_minor, credit_minor = v_pass.credit_minor, balance_minor = v_pass.balance_minor,
+           journal_id = v_pass.journal_id,
+           account_rows = CASE WHEN v_walk = 'accounts' AND v_read = p.account_rows
+                               THEN atlas_ledger._next_rows(p.account_rows, v_took) ELSE p.account_rows END,
+           journal_rows = CASE WHEN v_walk = 'journals' AND v_read = p.journal_rows
+                               THEN atlas_ledger._next_rows(p.journal_rows, v_took) ELSE p.journal_rows END,
+           pieces = p.pieces + 1,
+           variances = p.variances + o_variances,
+           finished_at = CASE WHEN o_ended THEN p_now END
+     WHERE p.pass_id = v_pass.pass_id;
 END;
 $$;
 
--- The full run. The three checks are P1-3's, word for word. The first also
--- writes the watermarks, in the statement that read the totals: the later two
--- see every posting it saw, so a watermark never claims more than was checked.
-CREATE OR REPLACE FUNCTION atlas_ledger.verify(
-    p_run_id uuid,
-    p_now    timestamptz,
-    OUT o_accounts  bigint,
-    OUT o_variances bigint
-)
+-- For the piece that ran into the statement timeout: its transaction is gone,
+-- and with it all it knew. This halves the next one, in a transaction of its own.
+CREATE FUNCTION atlas_ledger.shrink_piece(p_pass_id uuid, p_now timestamptz) RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
+DECLARE
+    v_pass atlas_ledger.verification_passes%ROWTYPE;
 BEGIN
-    INSERT INTO atlas_ledger.verification_runs (run_id, started_at, accounts_checked, variances, full_run)
-    VALUES (p_run_id, p_now, 0, 0, true);
-
-    WITH derived AS (
-        SELECT p.account_id,
-               coalesce(sum(p.amount_minor) FILTER (WHERE p.side = 'debit'), 0)  AS debit_minor,
-               coalesce(sum(p.amount_minor) FILTER (WHERE p.side = 'credit'), 0) AS credit_minor,
-               count(*)           AS lines,
-               max(p.account_seq) AS last_seq
-          FROM atlas_ledger.postings p
-         GROUP BY p.account_id
-    ), compared AS (
-        SELECT a.account_id, d.debit_minor, d.credit_minor, d.last_seq,
-               CASE
-                   WHEN b.account_id IS NULL                                 THEN 'missing_balance'
-                   WHEN b.posted_debit_minor  <> coalesce(d.debit_minor, 0)  THEN 'debit_total'
-                   WHEN b.posted_credit_minor <> coalesce(d.credit_minor, 0) THEN 'credit_total'
-                   WHEN b.posting_seq <> coalesce(d.last_seq, 0)             THEN 'sequence'
-                   WHEN coalesce(d.lines, 0) <> coalesce(d.last_seq, 0)      THEN 'sequence_gap'
-               END AS kind
-          FROM atlas_ledger.accounts a
-          LEFT JOIN atlas_ledger.balances b ON b.account_id = a.account_id
-          LEFT JOIN derived d ON d.account_id = a.account_id
-    ), marked AS (
-        INSERT INTO atlas_ledger.verification_watermarks AS w
-            (account_id, run_id, posting_seq, posted_debit_minor, posted_credit_minor)
-        SELECT c.account_id, p_run_id, c.last_seq, c.debit_minor, c.credit_minor
-          FROM compared c
-         WHERE c.kind IS NULL AND c.last_seq IS NOT NULL
-        ON CONFLICT ON CONSTRAINT verification_watermarks_pkey DO UPDATE
-           SET run_id = EXCLUDED.run_id,
-               posting_seq = EXCLUDED.posting_seq,
-               posted_debit_minor = EXCLUDED.posted_debit_minor,
-               posted_credit_minor = EXCLUDED.posted_credit_minor
-    )
-    INSERT INTO atlas_ledger.verification_variances (run_id, kind, account_id)
-    SELECT p_run_id, c.kind, c.account_id FROM compared c WHERE c.kind IS NOT NULL;
-
-    WITH chained AS (
-        SELECT p.account_id,
-               p.balance_after_minor,
-               lag(p.balance_after_minor, 1, 0::bigint) OVER (PARTITION BY p.account_id ORDER BY p.account_seq)
-                   + CASE WHEN p.side = a.normal_side THEN p.amount_minor ELSE -p.amount_minor END AS expected_minor
-          FROM atlas_ledger.postings p
-          JOIN atlas_ledger.accounts a ON a.account_id = p.account_id
-    )
-    INSERT INTO atlas_ledger.verification_variances (run_id, kind, account_id)
-    SELECT DISTINCT p_run_id, 'running_balance', c.account_id
-      FROM chained c
-     WHERE c.balance_after_minor <> c.expected_minor;
-
-    INSERT INTO atlas_ledger.verification_variances (run_id, kind, journal_id)
-    SELECT p_run_id, 'journal', j.journal_id
-      FROM atlas_ledger.journals j
-      LEFT JOIN atlas_ledger.postings p ON p.journal_id = j.journal_id
-     GROUP BY j.journal_id, j.currency
-    HAVING count(p.line_no) < 2
-        OR coalesce(sum(p.amount_minor) FILTER (WHERE p.side = 'debit'), 0)
-           <> coalesce(sum(p.amount_minor) FILTER (WHERE p.side = 'credit'), 0)
-        OR bool_or(p.currency <> j.currency);
-
-    SELECT f.o_accounts, f.o_variances INTO o_accounts, o_variances
-      FROM atlas_ledger._finish_verification(p_run_id) AS f;
+    v_pass := atlas_ledger._open_pass(p_pass_id, p_now);
+    UPDATE atlas_ledger.verification_passes p
+       SET account_rows = CASE p.walk WHEN 'accounts' THEN greatest(1000, p.account_rows / 2) ELSE p.account_rows END,
+           journal_rows = CASE p.walk WHEN 'journals' THEN greatest(1000, p.journal_rows / 2) ELSE p.journal_rows END
+     WHERE p.pass_id = v_pass.pass_id;
 END;
 $$;
 
--- The recent run. One statement, so all three checks and the new watermarks
--- rest on one snapshot. It proves what was posted since each account's
--- watermark. It does not read older postings and cannot see that one of them
--- was altered: that is what the full run is for.
-CREATE FUNCTION atlas_ledger.verify_recent(
-    p_run_id uuid,
-    p_now    timestamptz,
-    OUT o_accounts  bigint,
-    OUT o_variances bigint
-)
+-- P6-4's function asked the newest run. A piece is the newest run of a few
+-- accounts only, so a clean one says nothing about the others. What ends a
+-- variance is now a full run that does not find it: a variance counts when it
+-- was found by the newest full run or by any run since.
+CREATE OR REPLACE FUNCTION atlas_ledger.unfreeze_account(p_account_id uuid, OUT o_outcome text)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
+DECLARE
+    v_status text;
+    v_owner  uuid;
+    v_since  timestamptz;
 BEGIN
-    INSERT INTO atlas_ledger.verification_runs (run_id, started_at, accounts_checked, variances, full_run)
-    VALUES (p_run_id, p_now, 0, 0, false);
+    PERFORM 1 FROM atlas_ledger.balances b WHERE b.account_id = p_account_id FOR NO KEY UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'ledger: unknown account' USING ERRCODE = 'AL002';
+    END IF;
+    SELECT a.status, a.owner_id INTO v_status, v_owner
+      FROM atlas_ledger.accounts a
+     WHERE a.account_id = p_account_id;
+    IF v_owner IS NULL THEN
+        RAISE EXCEPTION 'ledger: a platform account is not unfrozen by request' USING ERRCODE = 'AL001';
+    END IF;
 
-    WITH base AS (
-        SELECT a.account_id, a.normal_side,
-               coalesce(w.posting_seq, 0)         AS seq,
-               coalesce(w.posted_debit_minor, 0)  AS debit_minor,
-               coalesce(w.posted_credit_minor, 0) AS credit_minor
-          FROM atlas_ledger.accounts a
-          LEFT JOIN atlas_ledger.verification_watermarks w ON w.account_id = a.account_id
-    ), fresh AS MATERIALIZED (
-        SELECT s.account_id, s.normal_side, s.debit_minor AS base_debit, s.credit_minor AS base_credit,
-               p.journal_id, p.side, p.amount_minor, p.account_seq, p.balance_after_minor
-          FROM base s
-         CROSS JOIN LATERAL (
-               SELECT q.journal_id, q.side, q.amount_minor, q.account_seq, q.balance_after_minor
-                 FROM atlas_ledger.postings q
-                WHERE q.account_id = s.account_id AND q.account_seq > s.seq
-               OFFSET 0  -- keeps this an index range per account, whatever the planner believes about seq
-         ) AS p
-    ), added AS (
-        SELECT f.account_id,
-               coalesce(sum(f.amount_minor) FILTER (WHERE f.side = 'debit'), 0)  AS debit_minor,
-               coalesce(sum(f.amount_minor) FILTER (WHERE f.side = 'credit'), 0) AS credit_minor,
-               count(*)           AS lines,
-               max(f.account_seq) AS last_seq
-          FROM fresh f
-         GROUP BY f.account_id
-    ), compared AS (
-        SELECT s.account_id,
-               s.debit_minor  + coalesce(d.debit_minor, 0)  AS debit_minor,
-               s.credit_minor + coalesce(d.credit_minor, 0) AS credit_minor,
-               coalesce(d.last_seq, s.seq)                  AS last_seq,
-               d.account_id IS NOT NULL                     AS moved,
-               CASE
-                   WHEN b.account_id IS NULL                                                  THEN 'missing_balance'
-                   WHEN b.posted_debit_minor  <> s.debit_minor  + coalesce(d.debit_minor, 0)  THEN 'debit_total'
-                   WHEN b.posted_credit_minor <> s.credit_minor + coalesce(d.credit_minor, 0) THEN 'credit_total'
-                   WHEN b.posting_seq <> coalesce(d.last_seq, s.seq)                          THEN 'sequence'
-                   WHEN s.seq + coalesce(d.lines, 0) <> coalesce(d.last_seq, s.seq)           THEN 'sequence_gap'
-               END AS kind
-          FROM base s
-          LEFT JOIN atlas_ledger.balances b ON b.account_id = s.account_id
-          LEFT JOIN added d ON d.account_id = s.account_id
-    ), broken AS (
-        SELECT DISTINCT c.account_id
-          FROM (SELECT f.account_id, f.balance_after_minor,
-                       lag(f.balance_after_minor, 1,
-                           (CASE f.normal_side WHEN 'credit' THEN f.base_credit - f.base_debit
-                                               ELSE f.base_debit - f.base_credit END)::bigint)
-                           OVER (PARTITION BY f.account_id ORDER BY f.account_seq)
-                           + CASE WHEN f.side = f.normal_side THEN f.amount_minor ELSE -f.amount_minor END
-                           AS expected_minor
-                  FROM fresh f) AS c
-         WHERE c.balance_after_minor <> c.expected_minor
-    ), unbalanced AS (
-        SELECT j.journal_id
-          FROM (SELECT DISTINCT f.journal_id FROM fresh f) AS n
-          JOIN atlas_ledger.journals j ON j.journal_id = n.journal_id
-          JOIN atlas_ledger.postings p ON p.journal_id = j.journal_id
-         GROUP BY j.journal_id, j.currency
-        HAVING count(*) < 2
-            OR coalesce(sum(p.amount_minor) FILTER (WHERE p.side = 'debit'), 0)
-               <> coalesce(sum(p.amount_minor) FILTER (WHERE p.side = 'credit'), 0)
-            OR bool_or(p.currency <> j.currency)
-    ), marked AS (
-        INSERT INTO atlas_ledger.verification_watermarks AS w
-            (account_id, run_id, posting_seq, posted_debit_minor, posted_credit_minor)
-        SELECT c.account_id, p_run_id, c.last_seq, c.debit_minor, c.credit_minor
-          FROM compared c
-         WHERE c.kind IS NULL AND c.moved
-        ON CONFLICT ON CONSTRAINT verification_watermarks_pkey DO UPDATE
-           SET run_id = EXCLUDED.run_id,
-               posting_seq = EXCLUDED.posting_seq,
-               posted_debit_minor = EXCLUDED.posted_debit_minor,
-               posted_credit_minor = EXCLUDED.posted_credit_minor
-    )
-    INSERT INTO atlas_ledger.verification_variances (run_id, kind, account_id, journal_id)
-    SELECT p_run_id, c.kind, c.account_id, NULL::uuid FROM compared c WHERE c.kind IS NOT NULL
-    UNION ALL
-    SELECT p_run_id, 'running_balance', b.account_id, NULL::uuid FROM broken b
-    UNION ALL
-    SELECT p_run_id, 'journal', NULL::uuid, u.journal_id FROM unbalanced u;
+    IF v_status = 'closed' THEN
+        o_outcome := 'account_closed';
+        RETURN;
+    END IF;
+    IF v_status = 'active' THEN
+        o_outcome := 'already_active';
+        RETURN;
+    END IF;
 
-    SELECT f.o_accounts, f.o_variances INTO o_accounts, o_variances
-      FROM atlas_ledger._finish_verification(p_run_id) AS f;
+    SELECT max(r.started_at) INTO v_since
+      FROM atlas_ledger.verification_runs r
+     WHERE r.pass_id IS NULL;
+    IF EXISTS (SELECT 1
+                 FROM (SELECT v.run_id
+                         FROM atlas_ledger.verification_variances v
+                        WHERE v.account_id = p_account_id
+                       UNION ALL
+                       SELECT v.run_id
+                         FROM atlas_ledger.verification_variances v
+                         JOIN atlas_ledger.postings p ON p.journal_id = v.journal_id
+                        WHERE p.account_id = p_account_id) AS f
+                 JOIN atlas_ledger.verification_runs r ON r.run_id = f.run_id
+                WHERE v_since IS NULL OR r.started_at >= v_since)
+    THEN
+        o_outcome := 'variance_open';
+        RETURN;
+    END IF;
+
+    UPDATE atlas_ledger.accounts a SET status = 'active' WHERE a.account_id = p_account_id;
+    o_outcome := 'active';
 END;
 $$;
 
-REVOKE ALL ON FUNCTION atlas_ledger._finish_verification, atlas_ledger.verify_recent FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION atlas_ledger.verify_recent TO atlas_worker;
+REVOKE ALL ON FUNCTION
+    atlas_ledger._next_rows, atlas_ledger._open_pass, atlas_ledger.verify_piece, atlas_ledger.shrink_piece
+FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION atlas_ledger.verify_piece, atlas_ledger.shrink_piece TO atlas_worker;
 
 RESET ROLE;
 ```
 
-Run on PostgreSQL 18.7 over 56,400 postings: a full run and then a recent run report nothing; the watermarks add up to the number of postings; the recent run reads `postings` by one index range for each account. Without `OFFSET 0` the planner chose to read the whole table.
+- `CREATE INDEX` on `holds` is not `CONCURRENTLY`, for P7-2's reason: a file that runs outside a transaction runs as a role that does not own the table. It blocks placing and ending a hold while it builds. Apply this file with the worker stopped.
+- **`unfreeze_account` changes here because it must.** P6-4's version asks the newest run whether it found something about the account. With pieces, the newest run has nearly always looked at other accounts, and two people could unfreeze a wallet whose books do not agree. The runbook's order stays what it was: repair, run `dbctl verify` until it is clean, then unfreeze.
+- **No nested loops.** PostgreSQL cannot tell how many identifiers lie between two others and takes a narrow range for one row. On ten million postings it therefore read the postings of 20,000 journals once for each of those journals, and the piece did not end in a minute. `enable_nestloop = off` on the function leaves hash and merge joins, whose cost follows what is really there. The accounts of a bad journal are looked up through an array and not a join, so that they are found by index all the same.
+- A second worker that reaches `_open_pass` waits for the first one's row lock, and the cursor it then reads is the moved one. The advisory lock in front only saves it the wait. No new lock number is needed.
+
+**What ran.** This file was applied to PostgreSQL 18.7 on top of [ledger_draft.sql](ledger_draft.sql) and P6-4's functions, and called as `atlas_worker`.
+
+- *Small, 35,000 postings, 17,500 journals, 3,002 accounts:* a clean pass finds nothing, and its accounts, postings and journals add up to what the tables hold, in 6 pieces and in 12. One damage of each kind planted together (`debit_total`, `credit_total` on the last account, `sequence`, `sequence_gap`, `running_balance` inside a split platform account, `held_total`, `missing_balance`, an unbalanced journal, a journal without lines) was found in one pass, the same set `verify` and `verify_holds` find, with `currency_total` for both currencies. The accounts were frozen. Every piece run and rolled back before it was run: nothing skipped. Damage behind the cursor: nothing in that pass, found in the next. Accounts opened ahead of and behind the cursor, the unfreeze rules, the refusals of test 37 and the sizes of test 34 came out as those tests say. So did the nine pieces of tests 24, 26 and 27, and the mutation below.
+- *Two workers and four posting connections for 20 s:* 9,931 transfers, 88 pieces, 29 passes, no variance, no number missing or taken twice. This called `VerifyPiece` through pgx.
+- *Ten million postings, 5,000,000 journals, 100,002 accounts, limit 5 s:*
+
+| PostgreSQL | Pass | Pieces | Longest piece |
+|---|---|---|---|
+| 3 GB of memory, first pass, from size 10,000 | 244 s of work | 125 | 4.6 s |
+| the same, second pass, tables mostly in memory | 75 s | 41 | 3.5 s |
+| 320 MB, as in `compose.yaml`, stopped after 366,000 postings in 143 s | about 70 minutes of work by that rate, which is about a day at 20 pieces a tick | 51, and 14 ended by the limit and done again | 5.0 s |
+
+These are trials on a machine that did other work, made with synchronous writes off. They say that the design holds and how much the disk decides. They are not the measurement: that is step 3. `verifyPieces` and the metrics were compiled and not run.
 
 ```go
-// file: internal/ledger/recent.go
+// file: internal/ledger/pieces.go
 
 package ledger
 
@@ -3530,148 +3782,287 @@ import (
 	"github.com/MichaelSeveen/atlas/internal/platform/pg"
 )
 
-// VerifyRecent recomputes what was posted since each account was last
-// verified, on top of the totals that run proved. It records and freezes as
-// Verify does. It cannot see a change to a posting that an earlier run has
-// already checked: only Verify can. Only the worker's database role may run it.
-func VerifyRecent(ctx context.Context, tx pgx.Tx, at time.Time) (Report, error) {
-	return verify(ctx, tx, `SELECT o_accounts FROM atlas_ledger.verify_recent($1, $2)`, at)
+type passKind struct{}
+
+func (passKind) Prefix() string { return "vps" }
+
+// PassID identifies one pass over the whole ledger, which is many runs.
+type PassID = id.ID[passKind]
+
+// Piece is what one piece of a pass found. Its Accounts are those it finished.
+type Piece struct {
+	Report
+
+	Pass  PassID
+	Ended bool // it was the last piece of its pass
 }
 
-// Verify recomputes every balance from the postings. It records what does not
-// match, freezes the accounts involved and returns the findings. Only the
-// worker's database role may run it.
-func Verify(ctx context.Context, tx pgx.Tx, at time.Time) (Report, error) {
-	return verify(ctx, tx, `SELECT o_accounts FROM atlas_ledger.verify($1, $2)`, at)
+// Progress says how much of the ledger is proven, and since when.
+type Progress struct {
+	// ProvenSince is the start of the last complete pass or of the last full
+	// run, whichever is later, and zero when there was neither. Everything
+	// committed before it has been checked at least once since, so no proof
+	// in use is older.
+	ProvenSince  time.Time
+	PassDuration time.Duration // of the last complete pass; zero when there is none
+	Open         int64         // variances found by the newest full run or by any run since
 }
 
-func verify(ctx context.Context, tx pgx.Tx, statement string, at time.Time) (Report, error) {
-	r := Report{Run: id.New[runKind]()}
-	if err := tx.QueryRow(ctx, statement, r.Run, at).Scan(&r.Accounts); err != nil {
-		return Report{}, fmt.Errorf("verify ledger: %w", err)
-	}
-	var err error
-	r.Variances, err = variances(ctx, tx, r.Run)
-	return r, err
-}
+const (
+	verifyPiece = `SELECT o_pass_id, o_ended, o_accounts FROM atlas_ledger.verify_piece($1, $2, $3)`
+	shrinkPiece = `SELECT atlas_ledger.shrink_piece($1, $2)`
 
-// LastFullVerification returns when the newest full verification that was
-// recorded started. The zero time means that none was.
-func LastFullVerification(ctx context.Context, db pg.DB) (time.Time, error) {
-	var last *time.Time
-	err := db.QueryRow(ctx, `SELECT max(started_at) FROM atlas_ledger.verification_runs WHERE full_run`).Scan(&last)
+	selectProgress = `
+		WITH pass AS (
+			SELECT started_at, finished_at
+			FROM atlas_ledger.verification_passes
+			WHERE finished_at IS NOT NULL
+			ORDER BY started_at DESC
+			LIMIT 1
+		), whole AS (
+			SELECT max(started_at) AS started_at
+			FROM atlas_ledger.verification_runs
+			WHERE pass_id IS NULL
+		)
+		SELECT greatest((SELECT started_at FROM pass), (SELECT started_at FROM whole)),
+			(SELECT (extract(epoch FROM finished_at - started_at) * 1000000)::bigint FROM pass),
+			(SELECT count(*)
+			 FROM atlas_ledger.verification_variances v
+			 JOIN atlas_ledger.verification_runs r ON r.run_id = v.run_id
+			 WHERE r.started_at >= coalesce((SELECT started_at FROM whole), '-infinity'))`
+)
+
+// VerifyPiece verifies the next piece of the open pass, or opens one, and
+// moves the pass's cursor in the same transaction. It records and freezes as
+// Verify does. Only the worker's database role may run it.
+func VerifyPiece(ctx context.Context, tx pgx.Tx, at time.Time) (Piece, error) {
+	p := Piece{Report: Report{Run: id.New[runKind]()}}
+	err := tx.QueryRow(ctx, verifyPiece, p.Run, id.New[passKind](), at).Scan(&p.Pass, &p.Ended, &p.Accounts)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("find the last full verification: %w", err)
+		return Piece{}, fmt.Errorf("verify a piece of the ledger: %w", err)
 	}
-	if last == nil {
-		return time.Time{}, nil
+	p.Variances, err = variances(ctx, tx, p.Run)
+	return p, err
+}
+
+// ShrinkPiece halves the next piece. It is for the caller whose VerifyPiece
+// was ended by the statement timeout, in a transaction of its own.
+func ShrinkPiece(ctx context.Context, tx pgx.Tx, at time.Time) error {
+	if _, err := tx.Exec(ctx, shrinkPiece, id.New[passKind](), at); err != nil {
+		return fmt.Errorf("halve the next piece: %w", err)
 	}
-	return *last, nil
+	return nil
+}
+
+// VerificationProgress reads how old the proof of the ledger is.
+func VerificationProgress(ctx context.Context, db pg.DB) (Progress, error) {
+	var (
+		p      Progress
+		since  *time.Time
+		micros *int64
+	)
+	if err := db.QueryRow(ctx, selectProgress).Scan(&since, &micros, &p.Open); err != nil {
+		return Progress{}, fmt.Errorf("read verification progress: %w", err)
+	}
+	if since != nil {
+		p.ProvenSince = *since
+	}
+	if micros != nil {
+		p.PassDuration = time.Duration(*micros) * time.Microsecond
+	}
+	return p, nil
 }
 ```
 
-`variances` is the query P1-3's `Verify` ends with, moved into a function of its own.
-
-*The worker.* On each tick, under the same advisory lock (`7238003`), `cmd/worker` calls `ledger.VerifyRecent` where it called `ledger.Verify`, with nothing about a timeout. `VerifyHolds` follows as before: it reads every active hold, and there are few. It never runs the full one. After each tick it sets a gauge, `atlas.ledger.verify.last_full_run`, to `LastFullVerification` in Unix seconds, 0 for the zero time.
-
-*The full run* is `dbctl verify`, as the worker's role, with the limit of P7-1. `ledgertest.AssertConsistent`, the drills and the signed report run it too. **Nothing starts the weekly one by itself.** `docs/runbooks/LEDGER_VARIANCE.md` says that an operator runs `task ledger:verify` once a week, and gains a third condition that needs a person: `last_full_run` older than eight days. No alert is built on it (`DECISIONS.md` 10.9).
-
-*Never two at once.* Two runs that write the same watermarks could wait for each other. `dbctl verify` therefore takes the worker's lock for as long as it runs, and the worker's ticks do nothing meanwhile:
+`internal/ledger/verify.go` changes with it: `Variance` gains `Currency string // empty unless the variance is about a currency as a whole`, and the query that `Verify` ends with becomes `variances`, which reads the fourth column too and which `VerifyPiece` shares:
 
 ```go
-// file: cmd/dbctl/alone.go
+// file: internal/ledger/verify.go (added; Verify ends with a call of variances)
+
+const selectVariances = `
+	SELECT kind, account_id, journal_id, coalesce(currency, '')
+	FROM atlas_ledger.verification_variances
+	WHERE run_id = $1
+	ORDER BY kind, account_id, journal_id, currency`
+
+func variances(ctx context.Context, tx pgx.Tx, run RunID) ([]Variance, error) {
+	rows, err := tx.Query(ctx, selectVariances, run)
+	if err != nil {
+		return nil, fmt.Errorf("list variances: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, scanVariance)
+	if err != nil {
+		return nil, fmt.Errorf("list variances: %w", err)
+	}
+	return found, nil
+}
+
+func scanVariance(row pgx.CollectableRow) (Variance, error) {
+	var v Variance
+	err := row.Scan(&v.Kind, &v.Account, &v.Journal, &v.Currency)
+	return v, err
+}
+```
+
+`internal/platform/pg/errors.go` gains one question beside `IsLockTimeout`:
+
+```go
+// IsStatementTimeout reports whether PostgreSQL ended a statement that ran too
+// long. A statement ended because its context was cancelled has the same code.
+func IsStatementTimeout(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == "57014"
+}
+```
+
+```go
+// file: cmd/worker/verify.go
 
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/MichaelSeveen/atlas/internal/ledger"
+	"github.com/MichaelSeveen/atlas/internal/platform/pg"
 )
 
-// verifyLock is the advisory lock of the worker's scheduled verification
-// (P3-4; sql.md §5).
+// verifyLock lets one worker verify at a time (sql.md section 5).
 const verifyLock = 7238003
 
-// alone runs f while no other verification runs. The lock belongs to a
-// connection of its own and not to f's transaction: a REPEATABLE READ
-// transaction that waited for it would go on with a snapshot from before the
-// wait.
-func alone(ctx context.Context, worker *pgxpool.Pool, f func(context.Context) error) error {
-	conn, err := worker.Acquire(ctx)
-	if err != nil {
-		return fmt.Errorf("connect for the verification lock: %w", err)
+// verified is what one tick of the scheduled verification did.
+type verified struct {
+	pieces    int
+	timeouts  int   // pieces the statement timeout ended; they are done again, smaller
+	accounts  int64 // finished by these pieces
+	variances int
+	ended     ledger.PassID // the pass that ended with the last piece; zero when none did
+}
+
+// verifyPieces verifies up to limit pieces of the ledger, each in a
+// transaction of its own. It stops early when a pass has ended, and when
+// another worker is verifying. A piece that runs into the statement timeout
+// counts towards limit, so a slow disk cannot keep it here.
+func verifyPieces(ctx context.Context, pool *pgxpool.Pool, now func() time.Time, limit int) (verified, error) {
+	var done verified
+	for done.pieces+done.timeouts < limit {
+		var (
+			piece ledger.Piece
+			mine  bool
+		)
+		err := pg.InTx(ctx, pool, func(tx pgx.Tx) error {
+			err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, verifyLock).Scan(&mine)
+			if err != nil {
+				return fmt.Errorf("lock verification: %w", err)
+			}
+			if !mine {
+				return nil
+			}
+			piece, err = ledger.VerifyPiece(ctx, tx, now())
+			return err
+		})
+		if pg.IsStatementTimeout(err) {
+			// The piece is undone and its cursor has not moved. The next one
+			// begins at the same place and reads half as much.
+			err = pg.InTx(ctx, pool, func(tx pgx.Tx) error {
+				return ledger.ShrinkPiece(ctx, tx, now())
+			})
+			if err != nil {
+				return done, err
+			}
+			done.timeouts++
+			continue
+		}
+		if err != nil || !mine {
+			return done, err
+		}
+		done.pieces++
+		done.accounts += piece.Accounts
+		done.variances += len(piece.Variances)
+		if piece.Ended {
+			done.ended = piece.Pass
+			return done, nil
+		}
 	}
-	defer conn.Release()
-	for deadline := time.Now().Add(time.Minute); ; {
-		var held bool
-		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, verifyLock).Scan(&held); err != nil {
-			return fmt.Errorf("take the verification lock: %w", err)
-		}
-		if held {
-			break
-		}
-		if time.Now().After(deadline) {
-			return errors.New("another verification has been running for a minute: try again when it has ended")
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
-	defer func() {
-		// If this fails, closing the pool ends the session and the lock with it.
-		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, verifyLock)
-	}()
-	return f(ctx)
+	return done, nil
 }
 ```
 
-`dbctl verify` runs both of its transactions inside `alone`. Its pool needs two connections: set `MaxConns` to at least 2. `sql.md` §5 names `dbctl verify` beside the worker in the row of `7238003`.
+*The worker.* On each tick P3-4's loop calls `verifyPieces` in place of `ledger.Verify` and `VerifyHolds`, and logs one line for the tick with the pieces, the accounts finished and the variances. `cmd/worker/config.go` gains `ATLAS_LEDGER_VERIFY_PIECES`, 1 to 100, default 20: at two seconds each that is at most 40 s of one connection's work in fifteen minutes. A small ledger ends its pass before that and the tick stops there.
 
-*Putting it into service.* Without watermarks a recent run reads the whole ledger, which is what does not fit into 5 s. So: stop the worker, apply the migration, run `dbctl verify` until it is clean, start the new worker. An account loses its watermark when a variance is found in it. The next recent run reads that account from its first posting; if the account is so large that the run ends as `error`, `dbctl verify` is the answer again. The runbook says both.
+*Metrics.* `atlas.ledger.verify.runs` counts pieces, and a piece that ran into the limit as `error`. After each tick `ledger.VerificationProgress` is read once and sets:
 
-*What a full run costs the others.* While it lasts, its snapshot keeps vacuum from removing row versions, and `balances` is updated in place many times a second. Run `perf:mixed` at the recorded rate alone and with `dbctl verify` beside it, and record both.
+| Gauge | Meaning |
+|---|---|
+| `atlas.ledger.verify.proven_since` | Unix seconds. Now minus this is the most that can have passed since any account or journal was last checked, the ones this pass has not reached included: those were checked by the pass before, which began no earlier. 0 when nothing was ever proven |
+| `atlas.ledger.verify.pass_duration` | seconds from the start of the last complete pass to its last piece |
+| `atlas.ledger.verify.pieces` | pieces verified in the last tick |
+| `atlas.ledger.verify.variances` | as before in P3-4, but counted from the newest full run on, so that a clean piece about other accounts does not set it back to 0 |
 
-**A bet:** a recent run costs one index probe for each account, whether anything was posted to it or not, and that stays under half of the limit, 2.5 s, at 200,000 accounts. The measurement is step 3 on the reference dataset. In a trial on PostgreSQL 18.7, with nothing new to check, 10,103 accounts took 0.2 to 0.3 s. Twenty times that is the whole limit, so expect to lose this bet. The other way: join `balances` in `base` and give `fresh` only the accounts whose `posting_seq` differs from the watermark's; `compared` still looks at every account. What that no longer sees is a posting added behind the ledger's back to an account whose balance row was left alone: until then a recent run reports it as `sequence`, afterwards only the full run does. In the same trial this halved the time of the statement. If the run is still over 2.5 s with it, bring the number to the owner.
+`docs/runbooks/LEDGER_VARIANCE.md` gets these conditions that need a person, in place of P3-4's two. No alert is built on them (`DECISIONS.md` 10.9).
 
-What each run proves, and what it does not:
+1. `variances` above zero. The accounts are frozen already. The way out is unchanged and ends with a clean `dbctl verify`. A `currency_total` names no account: run `dbctl verify`, which names what disagrees; if it finds nothing, a balance and its postings are wrong in the same way, and the restore drill's copy is where to compare.
+2. `last_run` older than three intervals, or `pieces` at 0 for three ticks: the pieces fail, or no worker holds the lock. The log line has the error.
+3. `proven_since` older than three days: raise `ATLAS_LEDGER_VERIFY_PIECES`. If it is 100 already, bring the number to the owner, with the remedy below.
 
-- A recent run proves that the balance, the totals, the sequence and every running balance follow from the last proven totals and what was posted since, and that every journal with a new posting balances.
-- **It does not see a change below the watermark.** A posting that an earlier run has checked and that is altered afterwards is invisible to it. The full run is the control for that, so such a change goes unnoticed until somebody runs the next one: a week when the runbook is followed, and longer when it is not. The triggers and the missing grants are what stops it from happening (P1-1). It also does not see a journal that has no posting at all.
-- An account with a variance loses its watermark, so every later run checks it from its first posting until it is repaired.
-- A full run ignores the watermarks and writes them anew. It writes them in the statement that read the totals. The later statements of the run may see more postings, never fewer, so a watermark never claims more than was checked.
+*The remedy that is not built.* The walk over accounts reads each account's postings from wherever they lie in the table, and that is most of a pass. An index that also holds what the walk reads makes it sequential: `UNIQUE (account_id, account_seq) INCLUDE (side, amount_minor, balance_after_minor)` in place of today's `postings_account_id_account_seq_key`. Tried on the ten million postings with PostgreSQL held to 320 MB: without it a piece of two seconds read about 5,000 postings; with it about 300,000, and the whole walk over accounts took 68 s. The index grew from 387 to 644 MB. Every posting would pay for the wider index, and building it stops posting for minutes at ten million rows. So it is taken only when condition 3 holds at 100 pieces, in a pull request of its own that also runs P1-1's benchmark before and after.
 
-**Tests first** (branch A: 22 and 29; branch B: all)
+*The full run* stays what it is: `dbctl verify`, as the worker's role, with the limit of P7-1. `ledgertest.AssertConsistent` and the drills use it, and so does a person who wants an answer about one instant. It is no routine and nobody has to remember it. It may run beside a pass: both only read, and where both freeze, each locks balance rows in the same order.
 
-22. `TestVerificationPastTheRolesLimitIsAnError` (in `cmd/worker`) — the loop's pool is opened with `statement_timeout=1ms` in its URL, over 2,000 postings: the tick counts one `error`, `verification_runs` has no new row and no account is frozen. A second loop with the role's own limit then ends as `clean`. This holds that the worker lifts nothing.
-23. `TestRecentVerificationCoversWhatWasPostedSince` — 20 transfers, `Verify`, 5 more, `VerifyRecent`: no variance; each account's watermark is its `posting_seq`; its run row has `full_run` false.
-24. `TestRecentVerificationFindsTamperingAboveTheWatermark` — after a clean run and three more transfers, one row for each kind (`debit_total`, `credit_total`, `sequence`, `sequence_gap`, `running_balance`, `journal`), tampered as in P1-3 test 2: the kind is reported, the accounts are frozen and their watermarks are gone.
-25. `TestOnlyAFullVerificationSeesBelowTheWatermark` — after a clean run, `balance_after_minor` of an account's first posting is changed: `VerifyRecent` reports nothing; `Verify` reports `running_balance`; the next `VerifyRecent` reports it too, because the watermark is gone. The first half of this test is a limit of the design, written down as a test.
-26. `TestRecentAndFullAgreeProperty` (`rapid`) — random histories with a recent or a full run at random moments: both report nothing, and the watermarks equal the totals recomputed from the postings.
-27. `TestRecentVerificationWhilePostingSeesWholeJournals` — four goroutines post while `VerifyRecent` runs twenty times: no variance.
-28. `TestRecentVerificationReadsOnlyNewPostings` — `EXPLAIN` of the statement over 10,000 postings with ten new ones shows `Index Scan` or `Index Only Scan` on `postings` and no sequential scan of it.
-29. `TestFullVerificationHasItsOwnLimit` (in `cmd/dbctl`) — with `statement_timeout=1ms` in the worker's URL and 2,000 postings, `dbctl verify` is clean; with `-statement-timeout 1ms` it fails, exits with 1 and records no run. On branch B also: its run has `full_run` true and the worker's tick after it has `full_run` false; `last_full_run` is the start of the first; while a test's connection holds `7238003`, `dbctl verify` waits, and once that is released it runs.
-30. `TestOnlyTheWorkerMayVerifyRecent` — `atlas_api`: `42501`; `_finish_verification` as `atlas_worker`: `42501`.
+*What a full run costs the others.* While it lasts, its snapshot keeps vacuum from removing row versions, and `balances` is updated in place many times a second. A piece holds a snapshot for about two seconds. Run `perf:mixed` at the recorded rate alone, with `dbctl verify` beside it, and with a worker whose interval is `1m` and whose pieces are 20 beside it, and record all three.
 
-`TestSuiteDetectsMutatedLedgerFunctions` (P1-3) gains one mutation on branch B: `>` in `q.account_seq > s.seq` becomes `>=`, and test 23 must fail.
+*Putting it into service.* Stop the worker, apply the migration, start the new worker. The first tick opens the first pass. Until that has ended, `proven_since` is the start of the last full run.
+
+**Tests first** (branch A: 22 and 23; branch B: all)
+
+One ledger serves most of them. It has four wallets A, B, C and D, opened in this order; deposits of `1000000` to A, B and C; then 1,500 transfers of `5` from A to B and 500 of `5` from B to C. That is 2,003 journals and 4,006 postings, and nothing on D. A helper `piece` verifies one piece and then, as the owner, sets both sizes back to 1,000, so where a piece ends depends on no clock. A pass is then nine pieces: five of accounts that read 1,000, 1,000, 1,000, 1,000 and 6 postings, three of journals that read 1,000, 1,000 and 3, and the last. The platform's accounts have fixed identifiers that sort before the wallets', so the first piece ends inside A, the second and the third inside B, and the fourth inside C.
+
+22. `TestVerificationPastTheRolesLimitIsAnError` (in `cmd/worker`) — the loop's pool is opened with `statement_timeout=1ms` in its URL, over 2,000 postings: the tick counts one `error`, `verification_runs` has no new row and no account is frozen. A second loop with the role's own limit then ends as `clean`. This holds that the worker lifts nothing. On branch B the tick counts at least one `error`, and test 29 has the rest.
+23. `TestFullVerificationHasItsOwnLimit` (in `cmd/dbctl`) — with `statement_timeout=1ms` in the worker's URL and 2,000 postings, `dbctl verify` is clean; with `-statement-timeout 1ms` it fails, exits with 1 and records no run.
+24. `TestAPassCoversEverythingOnce` — nine pieces with the numbers above, `Ended` on the ninth only, no variance. The pieces' accounts add up to the rows of `accounts`, their postings to 4,006 and their journals to 2,003. After the third the cursor is B at sequence 1,496 with debits `0`, credits `1007475` and balance `1007475`. A tenth piece opens a second pass.
+25. `TestAPassFindsEachKindOfTampering` — a row for each case of P1-3 test 2, and `held_total` as in P4-1: a pass reports the kind that `Verify` and `VerifyHolds` report, for the same account or journal, and freezes the same accounts. A `running_balance` changed at B's sequence 1,000, which is in the middle of a split account, is found too. A balance row whose credit total and balance are raised by `7` also gives `currency_total` with `NGN` in the last piece, which freezes nobody.
+26. `TestAVarianceInTheLastPieceIsFoundWithinThePass` — D's credit total and balance are `7` with no posting. The fifth piece reports `credit_total` for D. D is `frozen` once that piece has committed, with the pass still open; A, B and C are `active`.
+27. `TestAVarianceBehindTheCursorIsFoundByTheNextPass` — after the third piece A's `posting_seq` is raised by one. The pass ends with no variance, A is `active`, and `ProvenSince` is that pass's start. The next pass reports `sequence` for A in its second piece. The first half of this test is a limit of the design, written down as a test.
+28. `TestAnInterruptedPassSkipsNothing` — before each of the nine pieces the same piece is run and rolled back, and the pass's row is equal to what it was, column by column. Then it is run and committed. The end is test 24's.
+29. `TestAPieceThatTimesOutIsDoneAgainSmaller` (in `cmd/worker`) — a connection of the test holds `postings` in `ACCESS EXCLUSIVE` mode; the worker's pool has `statement_timeout=500ms` and `lock_timeout=0`. `verifyPieces` with a limit of 2 returns 0 pieces, 2 timeouts and no error; `account_rows` is 2,500 after 10,000, the cursor is at the beginning, and `verification_runs` is empty. The lock is released: the pass then ends as in test 24.
+30. `TestAccountsOpenedDuringAPass` — after the third piece one account is opened with a new identifier and one, as the owner, with an identifier below A's. The pass ends without a variance and has counted the first and not the second; the next pass counts both.
+31. `TestTwoWorkersNeverTakeTheSamePiece` — two goroutines each call `verifyPieces` with a limit of 100 until three passes have ended: every pass's runs are numbered 1 to `pieces` without a gap or a repeat. While a test's connection holds `7238003`, `verifyPieces` returns 0 pieces without waiting. Without the advisory lock, `VerifyPiece` in two open transactions: the second waits for the first and takes the piece after it.
+32. `TestAPassWhilePostingIsClean` — four goroutines post transfers among the wallets while three passes run: no variance, no account frozen.
+33. `TestPassAndFullRunAgreeProperty` (`rapid`) — over random histories of deposits, transfers, reversals and holds, with at most one balance row or posting altered at random: a pass finds something exactly when `Verify` and `VerifyHolds` do.
+34. `TestNextPieceSize` — `_next_rows` as the owner: 10,000 rows in 100 ms give 20,000; 400,000 in 4,000 ms give 200,000; 100,000 in 2,500 ms give 80,000; 1,000 in 9,000 ms give 1,000; 800,000 in 1,000 ms give 1,000,000; 10,000 in 0 ms give 20,000. A piece that read less than it might leaves the size alone.
+35. `TestPiecesReadByIndex` — with `auto_explain` as in `verify.sql`, over 50,000 postings and a piece of 1,000: `postings` is read by `postings_account_id_account_seq_key` in an accounts piece and by `postings_pkey` or `postings_journal_id_account_id_key` in a journals piece, and never by a sequential scan. No `Nested Loop` has `accounts`, `balances`, `journals` or `postings` below it. Fifty thousand postings are too few to make the wrong plan slow, which is why the test reads the plan and not the clock.
+36. `TestOnlyAFullRunEndsAVariance` — A's variance is found by a piece and then repaired. `unfreeze_account` answers `variance_open`, also after a whole clean pass; after a clean `Verify` it answers `active`. P6-4 test 11 stays as it is, with `Verify` as its clean run.
+37. `TestOnlyTheWorkerMayVerifyAPiece` — `verify_piece` and `shrink_piece` as `atlas_api`: `42501`. `_open_pass`, `_next_rows`, and an `UPDATE` of `verification_passes`, as `atlas_worker`: `42501`.
+
+`TestSuiteDetectsMutatedLedgerFunctions` (P1-3) gains one mutation on branch B: in `verify_piece`, the `>` between `(p.account_id, p.account_seq)` and the cursor becomes `>=`, and test 24 must fail.
 
 **Steps**
 
 1. `verify.sql`, the task, the three sizes. Write the durations down before opening an editor.
 2. Apply the rule. Say in the pull request which row of the table it was.
-3. The branch and its tests. On branch B also three runs of `SELECT * FROM atlas_ledger.verify_recent(uuidv7(), clock_timestamp())` in `psql` with `\timing on`, as the superuser after `SET ROLE atlas_ledger_owner`: after a five-minute `perf:mixed` on the ten million postings, and on the reference dataset of 200,000 wallets. Then the two runs of `perf:mixed` of "What a full run costs the others".
-4. `PERFORMANCE.md`, *Verification at size*: every duration with its command, and "not run: disk" where that is so.
+3. The branch and its tests. On branch B then, on the ten million postings and on the reference dataset, a worker with `ATLAS_LEDGER_VERIFY_INTERVAL=1m` and nothing else running, until two passes have ended. No tick may count an `error`. Read the sizes and durations:
 
-**Accept** `task check`; `task test:db`; `task ledger:verify`; `task db:drill`; the table of durations with its commands.
+   ```sql
+   SELECT walk, count(*) AS pieces, max(took_ms), percentile_disc(0.5) WITHIN GROUP (ORDER BY took_ms) AS median_ms, max(rows_read)
+   FROM atlas_ledger.verification_runs
+   WHERE pass_id = (SELECT pass_id FROM atlas_ledger.verification_passes WHERE finished_at IS NOT NULL ORDER BY started_at DESC LIMIT 1)
+   GROUP BY walk;
+   ```
 
-**Do not** sample accounts, verify in parallel sessions, partition `postings`, or move verification to another process. Do not drop the full run on branch B. Do not let a watermark decide anything but where a recent run starts. Do not raise or lift the statement timeout in `cmd/worker`, and do not have the worker, a timer or a workflow start the full run: `dbctl verify` is the one place with a longer limit.
+   Then the three runs of `perf:mixed` of "What a full run costs the others".
+4. On branch B: `sql.md` §5, the row of `7238003` becomes "one scheduled ledger verification, or one piece of one, at a time". `TestRolePrivileges` gains the grants. In `STATUS.md`: the pieces setting, and that no person runs a weekly verification.
+5. `PERFORMANCE.md`, *Verification at size*: every duration with its command, on branch B the pass's duration, pieces and largest `took_ms` at each size, and "not run: disk" where that is so.
 
-**Commit** Branch A: `ledger: measure a full verification at size` · Branch B: `ledger: verify what is new, and everything with dbctl`
+**Accept** `task check`; `task test:db`; `task test:db:repeat PKG=./cmd/worker RUN=TestTwoWorkersNeverTakeTheSamePiece COUNT=20` on branch B; `task ledger:verify`; `task db:drill`; the table of durations with its commands.
+
+**Do not** sample accounts, verify in parallel sessions, partition `postings`, or move verification to another process. Do not raise or lift the statement timeout in `cmd/worker`. Do not add a second kind of scheduled check beside the pass, a watermark for each account, or a setting for the size of a piece. Do not let the size come from the planner's statistics or from `balances.posting_seq`, which is one of the things being checked. Do not unfreeze anything by itself when a later pass is clean.
+
+**Commit** Branch A: `ledger: measure a full verification at size` · Branch B: `ledger: verify the whole ledger in pieces`
 
 ---
 ## P7-4 · Failure drills
@@ -3689,7 +4080,7 @@ What each run proves, and what it does not:
 | File | Content |
 |---|---|
 | `internal/platform/failpoint/failpoint.go`, `api.go`, `worker.go`, `failpoint_test.go` | the mechanism, and the points of each process |
-| `cmd/drill/main.go`, `config.go`, `rig.go`, `traffic.go`, `crash.go`, `outage.go`, `restore.go`, `reconcile.go`, `drill_test.go` | the driver |
+| `cmd/drill/main.go`, `config.go`, `rig.go`, `traffic.go`, `crash.go`, `outage.go`, `restore.go`, `settlement.go`, `reconcile.go`, `drill_test.go` | the driver |
 | `db/recovery/point.sh` | chooses the instant to restore to |
 
 **Failpoints**
@@ -4575,7 +4966,6 @@ import (
 
 	"github.com/MichaelSeveen/atlas/cmd/internal/load"
 	"github.com/MichaelSeveen/atlas/internal/platform/failpoint"
-	"github.com/MichaelSeveen/atlas/internal/platform/objects"
 )
 
 // The simulator chooses what it does by the last two digits of the amount
@@ -4779,41 +5169,19 @@ func (r *rig) triggerImport(ctx context.Context, _ int, point failpoint.Point) (
 	if err != nil {
 		return nil, err
 	}
-	var file struct {
-		Object objects.ID `json:"object_id"`
-		SHA256 string     `json:"content_sha256"`
-	}
+	var file settlementFile
 	if err := json.Unmarshal([]byte(raw), &file); err != nil {
 		return nil, errors.New("dbctl loadtest-file printed something else than its file")
 	}
-	s, err := r.client.SignIn(ctx, r.people.Finance)
-	if err != nil {
+	if _, _, err := r.register(ctx, file); err != nil {
 		return nil, err
 	}
-	a := s.Do(ctx, http.MethodPost, "/v1/settlement-files", struct {
-		Provider string     `json:"provider"`
-		Object   objects.ID `json:"object_id"`
-		SHA256   string     `json:"content_sha256"`
-		Schema   string     `json:"schema_version"`
-	}{"simulator", file.Object, file.SHA256, "1"}, "Idempotency-Key", load.NewKey(), "X-Atlas-Purpose", "settlement_review")
-	var made resource
-	if a.Class() != load.Succeeded || json.Unmarshal(a.Body, &made) != nil {
-		return nil, fmt.Errorf("register the file: %s", a)
-	}
 	return func(ctx context.Context) error {
-		err := r.until(ctx, "the file is applied", func(ctx context.Context) (bool, error) {
-			var done bool
-			err := r.db.QueryRow(ctx, `
-				SELECT EXISTS (SELECT FROM atlas_settlement.batches b
-				               JOIN atlas_settlement.files f ON f.file_id = b.file_id
-				               WHERE f.object_id = $1 AND b.settled_at IS NOT NULL)`, file.Object).Scan(&done)
-			return done, err
-		})
-		if err != nil {
+		if err := r.applied(ctx, file.Object); err != nil {
 			return err
 		}
 		var journals, lines int64
-		err = r.db.QueryRow(ctx, `
+		err := r.db.QueryRow(ctx, `
 			SELECT count(j.journal_id), count(*)
 			FROM atlas_settlement.files f
 			JOIN atlas_settlement.lines l ON l.file_id = f.file_id
@@ -5248,16 +5616,8 @@ func restorePoint(ctx context.Context, r *rig) error {
 
 	// Before the instant: one payout completes, one is accepted and not known,
 	// one is reserved and not sent.
-	done, err := r.payout(ctx, 0, accepts)
-	if err != nil {
+	if _, err := r.pays(ctx, 0); err != nil {
 		return err
-	}
-	known, err := r.accepted(ctx, done)
-	if err != nil {
-		return err
-	}
-	if status, err := r.ends(ctx, done.session, known.ID); err != nil || status != "completed" {
-		return errors.Join(err, fmt.Errorf("the first payout is %q", status))
 	}
 	open, err := r.payout(ctx, 1, accepts)
 	if err != nil {
@@ -5282,11 +5642,13 @@ func restorePoint(ctx context.Context, r *rig) error {
 	if err != nil {
 		return err
 	}
+	instant := time.Now() // a little early, which is the safe side (PAYOUTS.md)
 	if err := r.inPostgres(ctx, "point.sh", "mark"); err != nil {
 		return err
 	}
 
-	// After it: both payouts complete, and a transfer is made that will be lost.
+	// After it: both payouts complete, and a payout and a transfer are made that
+	// will be lost.
 	if err := r.start(ctx, "worker"); err != nil {
 		return err
 	}
@@ -5295,6 +5657,10 @@ func restorePoint(ctx context.Context, r *rig) error {
 	}
 	if status, err := r.ends(ctx, waiting.session, reserved.ID); err != nil || status != "completed" {
 		return errors.Join(err, fmt.Errorf("the third payout is %q", status))
+	}
+	forgotten, err := r.pays(ctx, 6)
+	if err != nil {
+		return err
 	}
 	lost, err := r.transfer(ctx, 2)
 	if err != nil {
@@ -5350,8 +5716,8 @@ func restorePoint(ctx context.Context, r *rig) error {
 	r.say("every key version the restored rows name can be opened, and the newest pair belongs together")
 	// The restored rows call the third payout reserved, and it was paid. From
 	// here on nothing may give its money back before the provider was asked
-	// (P4-6, PAYOUTS.md).
-	if _, err := r.dbctl(ctx, "recheck-payouts"); err != nil {
+	// (P4-6, PAYOUTS.md). The command also stops the creation of payouts.
+	if _, err := r.dbctl(ctx, "recheck-payouts", "-restored-to", instant.UTC().Format(time.RFC3339)); err != nil {
 		return err
 	}
 	if err := r.rechecked(ctx, reserved.ID); err != nil {
@@ -5370,7 +5736,7 @@ func restorePoint(ctx context.Context, r *rig) error {
 	if _, err := r.accepted(ctx, again); err != nil {
 		return err
 	}
-	r.say("RTO: writes reopened after %s", time.Since(began).Round(time.Second))
+	r.say("RTO: writes reopened after %s, payouts excepted", time.Since(began).Round(time.Second))
 
 	payer, err := r.client.SignIn(ctx, r.people.Customers[5].Cookie)
 	if err != nil {
@@ -5415,17 +5781,13 @@ func restorePoint(ctx context.Context, r *rig) error {
 		return errors.New("the restored database holds a transfer made after the instant it was restored to")
 	}
 	r.say("a transfer made after the instant was lost; its client repeated it with the same key and it was made once")
-	sealed, err := r.payout(ctx, 4, accepts)
-	if err != nil {
+
+	// No payout is made until the provider's file has been looked at. The one
+	// that reopen makes goes to an account sealed under the older key.
+	if err := r.reopen(ctx, forgotten); err != nil {
 		return err
 	}
-	made, err := r.accepted(ctx, sealed)
-	if err != nil {
-		return err
-	}
-	if status, err := r.ends(ctx, sealed.session, made.ID); err != nil || status != "completed" {
-		return errors.Join(err, fmt.Errorf("a payout to an account sealed under the older key is %q", status))
-	}
+	r.say("RTO: payouts reopened after %s", time.Since(began).Round(time.Second))
 	r.say("a payout to an account number sealed under the older key version completed")
 	return r.reconcile(ctx)
 }
@@ -5477,9 +5839,25 @@ func (r *rig) askedNotSent(ctx context.Context, id string) error {
 // badMigration applies two migrations to a restored copy, of which the first
 // destroys a column and the second fails, and recovers by restoring again.
 func badMigration(ctx context.Context, r *rig) error {
+	if err := r.startAll(ctx, "simulator", "worker", "api"); err != nil {
+		return err
+	}
 	if err := r.inPostgres(ctx, "backup.sh"); err != nil {
 		return err
 	}
+	instant := time.Now()
+	if err := r.inPostgres(ctx, "point.sh", "mark"); err != nil {
+		return err
+	}
+	forgotten, err := r.pays(ctx, 0) // the restores below lose it
+	if err != nil {
+		return err
+	}
+	if err := r.inPostgres(ctx, "point.sh", "archive"); err != nil {
+		return err
+	}
+	r.kill("worker")
+	r.kill("api")
 	if err := r.restore(ctx); err != nil {
 		return err
 	}
@@ -5499,8 +5877,7 @@ func badMigration(ctx context.Context, r *rig) error {
 			return err
 		}
 	}
-	err := r.migrate(ctx, dir)
-	if err == nil {
+	if err := r.migrate(ctx, dir); err == nil {
 		return errors.New("the failing migration succeeded")
 	}
 	has, err := r.hasReference(ctx)
@@ -5525,12 +5902,16 @@ func badMigration(ctx context.Context, r *rig) error {
 	}
 	r.say("restored again in %s, with the column", time.Since(began).Round(time.Second))
 	// The two commands that come before the processes of any restored database.
-	for _, name := range []string{"check-payout-keys", "recheck-payouts"} {
-		if _, err := r.dbctl(ctx, name); err != nil {
-			return err
-		}
+	if _, err := r.dbctl(ctx, "check-payout-keys"); err != nil {
+		return err
 	}
-	if err := r.startAll(ctx, "simulator", "worker", "api"); err != nil {
+	if _, err := r.dbctl(ctx, "recheck-payouts", "-restored-to", instant.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	if err := r.startAll(ctx, "worker", "api"); err != nil {
+		return err
+	}
+	if err := r.reopen(ctx, forgotten); err != nil {
 		return err
 	}
 	return r.reconcile(ctx)
@@ -5595,6 +5976,392 @@ func (r *rig) restore(ctx context.Context) error {
 		return !recovering, nil
 	})
 }
+```
+
+```go
+// file: cmd/drill/settlement.go
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/MichaelSeveen/atlas/cmd/internal/load"
+	"github.com/MichaelSeveen/atlas/internal/platform/objects"
+)
+
+// The purposes stated here: of what the finance operator does with files and
+// runs, and of the approval that lets payouts go on.
+var (
+	reviewing     = []string{"X-Atlas-Purpose", "settlement_review"}
+	investigating = []string{"X-Atlas-Purpose", "operations_investigation"}
+)
+
+// settlementFile is a file in the object store, as whoever wrote it names it.
+type settlementFile struct {
+	Object objects.ID `json:"object_id"`
+	SHA256 string     `json:"content_sha256"`
+}
+
+// register hands a settlement file to Atlas as the finance operator and returns
+// the session it used and the file's identifier.
+func (r *rig) register(ctx context.Context, f settlementFile) (*load.Session, string, error) {
+	s, err := r.client.SignIn(ctx, r.people.Finance)
+	if err != nil {
+		return nil, "", err
+	}
+	a := s.Do(ctx, http.MethodPost, "/v1/settlement-files", struct {
+		Provider string     `json:"provider"`
+		Object   objects.ID `json:"object_id"`
+		SHA256   string     `json:"content_sha256"`
+		Schema   string     `json:"schema_version"`
+	}{"simulator", f.Object, f.SHA256, "1"}, append(slices.Clone(reviewing), "Idempotency-Key", load.NewKey())...)
+	var made resource
+	if a.Class() != load.Succeeded || json.Unmarshal(a.Body, &made) != nil {
+		return nil, "", fmt.Errorf("register the file: %s", a)
+	}
+	return s, made.ID, nil
+}
+
+// applied waits until every line of the file is booked and the batch settled.
+func (r *rig) applied(ctx context.Context, object objects.ID) error {
+	return r.until(ctx, "the file is applied", func(ctx context.Context) (bool, error) {
+		var done bool
+		err := r.db.QueryRow(ctx, `
+			SELECT EXISTS (SELECT FROM atlas_settlement.batches b
+			               JOIN atlas_settlement.files f ON f.file_id = b.file_id
+			               WHERE f.object_id = $1 AND b.settled_at IS NOT NULL)`, object).Scan(&done)
+		return done, err
+	})
+}
+
+// paid is a payout that has completed, with the request that made it.
+type paid struct {
+	customer int
+	request  command
+	id       string
+}
+
+// pays makes a payout for customer i and waits until it has completed.
+func (r *rig) pays(ctx context.Context, i int) (paid, error) {
+	c, err := r.payout(ctx, i, accepts)
+	if err != nil {
+		return paid{}, err
+	}
+	made, err := r.accepted(ctx, c)
+	if err != nil {
+		return paid{}, err
+	}
+	if status, err := r.ends(ctx, c.session, made.ID); err != nil || status != "completed" {
+		return paid{}, errors.Join(err, fmt.Errorf("the payout of customer %d is %q", i, status))
+	}
+	return paid{i, c, made.ID}, nil
+}
+
+// reopen does what docs/runbooks/PAYOUTS.md does between a restore and the
+// first new payout (DECISIONS.md 9.10). lost was paid in the lost interval, so
+// the provider knows it and this database does not. recheck-payouts has run,
+// and the API and the worker are up.
+func (r *rig) reopen(ctx context.Context, lost paid) error {
+	if err := r.mint(ctx); err != nil { // the step-ups last five minutes
+		return err
+	}
+	// The client repeats its lost request. This is the second payment that the
+	// pause is there to prevent.
+	var err error
+	if lost.request.session, err = r.client.SignIn(ctx, r.people.Customers[lost.customer].Cookie); err != nil {
+		return err
+	}
+	if err := refused(lost.request.send(ctx)); err != nil {
+		return fmt.Errorf("while payouts are paused: %w", err)
+	}
+	r.say("the client of a payout that was lost repeated it and was refused with PAYOUTS_PAUSED: it was not paid twice")
+
+	file, unknown, err := r.evidence(ctx)
+	if err != nil {
+		return err
+	}
+	if len(unknown) != 1 || unknown[0] != lost.id {
+		return fmt.Errorf("the provider's file has %d lines without a payout, %q; want one, %s", len(unknown), unknown, lost.id)
+	}
+	r.say("the provider's files for the lost interval were imported; the one line without a payout is the lost one, reported as missing_internal")
+
+	if err := r.mint(ctx); err != nil { // the import took part of the five minutes
+		return err
+	}
+	if err := r.resume(ctx, file); err != nil {
+		return err
+	}
+	if _, err := r.pays(ctx, lost.customer+1); err != nil {
+		return fmt.Errorf("after the pause was lifted: %w", err)
+	}
+	// The refusal is stored under the request's key, so an app that goes on
+	// repeating by itself is still not paid.
+	if lost.request.session, err = r.client.SignIn(ctx, r.people.Customers[lost.customer].Cookie); err != nil {
+		return err
+	}
+	if err := refused(lost.request.send(ctx)); err != nil {
+		return fmt.Errorf("the lost request, repeated after the pause: %w", err)
+	}
+	r.say("one member of the workforce asked that payouts go on and another agreed; a new payout completed, and the lost request repeated under its old key is still refused")
+	return nil
+}
+
+func refused(a load.Answer) error {
+	if a.Status != http.StatusConflict || a.Code != "PAYOUTS_PAUSED" {
+		return fmt.Errorf("a new payout: %s, want 409 PAYOUTS_PAUSED", a)
+	}
+	return nil
+}
+
+// payoutPause is what the API says of the pause after a restore (P6-10).
+type payoutPause struct {
+	ID         string    `json:"id"`
+	RestoredTo time.Time `json:"restored_to"`
+	LostUntil  time.Time `json:"lost_until"`
+	Complete   bool      `json:"evidence_complete"`
+	Version    int64     `json:"version"`
+}
+
+func (r *rig) paused(ctx context.Context) (payoutPause, error) {
+	s, err := r.client.SignIn(ctx, r.people.Requester)
+	if err != nil {
+		return payoutPause{}, err
+	}
+	var state struct {
+		Pause *payoutPause `json:"pause"`
+	}
+	if err := read(ctx, s, "/v1/operations/payout-pause", &state, investigating...); err != nil {
+		return payoutPause{}, err
+	}
+	if state.Pause == nil {
+		return payoutPause{}, errors.New("payouts are not paused after recheck-payouts")
+	}
+	return *state.Pause, nil
+}
+
+// evidence imports the provider's files for the lost interval and waits until
+// they are settled. It returns the NGN file and the reference of every line of
+// it that Atlas has nothing for. The interval has to be covered in every
+// currency, so there is a USD file as well, although it has no line.
+func (r *rig) evidence(ctx context.Context) (string, []string, error) {
+	p, err := r.paused(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	// A file has whole seconds. One registered before its period has ended is
+	// not taken for evidence (P5-4).
+	start, end := p.RestoredTo.Truncate(time.Second), p.LostUntil.Truncate(time.Second).Add(time.Second)
+	err = r.until(ctx, "the period of the file has ended", func(context.Context) (bool, error) {
+		return time.Now().After(end), nil
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	var (
+		file    string
+		unknown []string
+	)
+	for _, currency := range []string{"NGN", "USD"} {
+		made, err := r.providersFile(ctx, currency, start, end)
+		if err != nil {
+			return "", nil, err
+		}
+		s, registered, err := r.register(ctx, made)
+		if err != nil {
+			return "", nil, err
+		}
+		if err := r.applied(ctx, made.Object); err != nil {
+			return "", nil, err
+		}
+		if currency == "NGN" {
+			file = registered
+			if unknown, err = r.missing(ctx, s, file); err != nil {
+				return "", nil, err
+			}
+		}
+	}
+	return file, unknown, nil
+}
+
+// providersFile asks the simulator for its settlement file of a period.
+func (r *rig) providersFile(ctx context.Context, currency string, start, end time.Time) (settlementFile, error) {
+	body, err := json.Marshal(struct {
+		Currency string    `json:"currency"`
+		Start    time.Time `json:"period_start"`
+		End      time.Time `json:"period_end"`
+		Fault    string    `json:"fault"`
+	}{currency, start.UTC(), end.UTC(), "none"})
+	if err != nil {
+		return settlementFile{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+r.settings.Simulator+"/settlement-files", bytes.NewReader(body))
+	if err != nil {
+		return settlementFile{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+r.settings.SimulatorToken)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return settlementFile{}, fmt.Errorf("ask the simulator for its file: %w", err)
+	}
+	defer resp.Body.Close()
+	var f settlementFile
+	if resp.StatusCode != http.StatusCreated || json.UnmarshalRead(io.LimitReader(resp.Body, 1<<16), &f) != nil {
+		return settlementFile{}, fmt.Errorf("the simulator answered %d when asked for its file", resp.StatusCode)
+	}
+	return f, nil
+}
+
+// missing reconciles the batch of the file and returns the reference of every
+// line that Atlas has nothing for.
+func (r *rig) missing(ctx context.Context, s *load.Session, file string) ([]string, error) {
+	var batches struct {
+		Data []struct {
+			ID   string `json:"id"`
+			File string `json:"settlement_file_id"`
+		} `json:"data"`
+	}
+	if err := read(ctx, s, "/v1/settlement-batches", &batches, reviewing...); err != nil {
+		return nil, err
+	}
+	var batch string
+	for _, b := range batches.Data { // newest first, and this file is the newest
+		if b.File == file {
+			batch = b.ID
+		}
+	}
+	a := s.Do(ctx, http.MethodPost, "/v1/reconciliation-runs", struct {
+		Batch   string `json:"settlement_batch_id"`
+		Ruleset string `json:"ruleset_version"`
+	}{batch, "exact-1"}, append(slices.Clone(reviewing), "Idempotency-Key", load.NewKey())...)
+	var run resource
+	if a.Status != http.StatusAccepted || json.Unmarshal(a.Body, &run) != nil {
+		return nil, fmt.Errorf("start a reconciliation run: %s", a)
+	}
+	err := r.until(ctx, "the reconciliation run has ended", func(ctx context.Context) (bool, error) {
+		err := read(ctx, s, "/v1/reconciliation-runs/"+run.ID, &run, reviewing...)
+		if run.Status == "failed" {
+			return false, errors.New("the reconciliation run failed")
+		}
+		return run.Status == "completed", err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var found struct {
+		Data []struct {
+			Class     string `json:"class"`
+			Reference string `json:"reference"`
+		} `json:"data"`
+	}
+	if err := read(ctx, s, "/v1/reconciliation-runs/"+run.ID+"/exceptions", &found, reviewing...); err != nil {
+		return nil, err
+	}
+	var references []string
+	for _, e := range found.Data {
+		if e.Class == "missing_internal" {
+			references = append(references, e.Reference)
+		}
+	}
+	return references, nil
+}
+
+func read(ctx context.Context, s *load.Session, path string, into any, headers ...string) error {
+	a := s.Do(ctx, http.MethodGet, path, nil, headers...)
+	if a.Class() != load.Succeeded || json.Unmarshal(a.Body, into) != nil {
+		return fmt.Errorf("GET %s: %s", path, a)
+	}
+	return nil
+}
+
+// resume ends the pause (P6-10): a member of operations opens a case about the
+// file and asks, a risk analyst agrees, and the first one carries it out.
+func (r *rig) resume(ctx context.Context, file string) error {
+	p, err := r.paused(ctx)
+	if err != nil {
+		return err
+	}
+	if !p.Complete {
+		return errors.New("the files are settled and the API says that the lost interval is not covered")
+	}
+	type subject struct {
+		Type string `json:"type"`
+		ID   string `json:"id"`
+	}
+	about, err := r.step(ctx, r.people.Requester, "/v1/cases", struct {
+		Type     string    `json:"type"`
+		Priority string    `json:"priority"`
+		Subjects []subject `json:"subjects"`
+		Reason   string    `json:"reason"`
+	}{"reconciliation_exception", "high", []subject{{"settlement_file", file}}, "A payout was lost in the restore."}, investigating...)
+	if err != nil {
+		return fmt.Errorf("open a case: %w", err)
+	}
+	type payload struct {
+		Pause   string `json:"pause_id"`
+		Version int64  `json:"expected_pause_version"`
+		Case    string `json:"case_id"`
+		Reason  string `json:"reason"`
+		Purpose string `json:"purpose"`
+	}
+	asked, err := r.step(ctx, r.people.Requester, "/v1/approvals", struct {
+		Action  string  `json:"action_type"`
+		Payload payload `json:"payload"`
+	}{"payouts.resume", payload{
+		p.ID, p.Version, about.ID, "The lost interval was compared with the provider's files.", "operations_investigation",
+	}}, investigating...)
+	if err != nil {
+		return fmt.Errorf("ask that payouts go on: %w", err)
+	}
+	decided, err := r.step(ctx, r.people.Approver, "/v1/approvals/"+asked.ID+"/decisions", struct {
+		Decision string `json:"decision"`
+		Purpose  string `json:"purpose"`
+	}{"approve", "approval_review"}, "If-Match", etag(asked.Version))
+	if err != nil {
+		return fmt.Errorf("agree that payouts go on: %w", err)
+	}
+	done, err := r.step(ctx, r.people.Executor, "/v1/approvals/"+asked.ID+"/executions", nil, "If-Match", etag(decided.Version))
+	if err != nil {
+		return fmt.Errorf("let payouts go on: %w", err)
+	}
+	if done.Status != "executed" {
+		return fmt.Errorf("the approval that lets payouts go on is %q", done.Status)
+	}
+	return nil
+}
+
+// versioned is the part of a case or an approval that the next step needs.
+type versioned struct {
+	ID      string `json:"id"`
+	Status  string `json:"status"`
+	Version int64  `json:"version"`
+}
+
+// step sends one of those steps in the session of cookie.
+func (r *rig) step(ctx context.Context, cookie, path string, body any, headers ...string) (versioned, error) {
+	s, err := r.client.SignIn(ctx, cookie)
+	if err != nil {
+		return versioned{}, err
+	}
+	a := s.Do(ctx, http.MethodPost, path, body, append(slices.Clone(headers), "Idempotency-Key", load.NewKey())...)
+	var out versioned
+	if a.Class() != load.Succeeded || json.Unmarshal(a.Body, &out) != nil {
+		return versioned{}, fmt.Errorf("POST %s: %s", path, a)
+	}
+	return out, nil
+}
+
+func etag(version int64) string { return `"` + strconv.FormatInt(version, 10) + `"` }
 ```
 
 ```go
@@ -5813,7 +6580,9 @@ func resourceID(operation string, body []byte) ([16]byte, error) {
 }
 ```
 
-Names it takes from other packages: `ATLAS_PROVIDER_URL`, `ATLAS_PROVIDER_SECRET` and the scenarios `accept` (00), `accept_unanswered` (02) and `silent` (08) of [P4-5](P4-payouts.md); `dbctl check-payout-keys` (P4-2) and `dbctl recheck-payouts` (P4-6); `committed_at` of `atlas_ledger.holds` (P4-1); the columns of `atlas_payout.attempts` (P4-6), of `atlas_settlement.files`, `lines`, `batches` and `evidence_conflicts` (P5-2 to P5-4), and of `atlas_approval.approvals`, of which the worker's role reads four (P6-8); `dbctl audit verify --all` (P6-7).
+**How a drill lifts the pause.** P6-10 takes P4-6's command `dbctl resume-payouts` away and puts an approval in its place. `reopen` imports a file for each currency a payout can have, because the interval must be covered in all of them, and registers each only after its period has ended, because an earlier one is not evidence (P5-4). `resume` then opens a case, asks as a member of operations, decides as a risk analyst and executes, each in a session with the one step-up that step needs.
+
+Names it takes from other packages: `ATLAS_PROVIDER_URL`, `ATLAS_PROVIDER_SECRET` and the scenarios `accept` (00), `accept_unanswered` (02) and `silent` (08) of [P4-5](P4-payouts.md); `dbctl check-payout-keys` (P4-2) and `dbctl recheck-payouts -restored-to`, the table `atlas_payout.pauses` and the refusal `PAYOUTS_PAUSED` (P4-6); the simulator's `POST /settlement-files` (P5-2); `POST /v1/reconciliation-runs` with the ruleset `exact-1` and its exceptions (P5-4); `settlement.Covers` (P5-4); `createCase` (P6-2); `getPayoutPause`, the approval action `payouts.resume` and the step-up `payouts.resume.request` (P6-10); `committed_at` of `atlas_ledger.holds` (P4-1); the columns of `atlas_payout.attempts` (P4-6), of `atlas_settlement.files`, `lines`, `batches` and `evidence_conflicts` (P5-2 to P5-4), and of `atlas_approval.approvals`, of which the worker's role reads four (P6-8); `dbctl audit verify --all` (P6-7).
 
 **P6-8's checks run here too.** The worker of P6-8 looks for a reversal without an approval and for a hold without a payout while it runs, and opens a case. `checks` asks the same two questions of the database a drill leaves behind, in one statement each and from the rows alone, so they do not depend on the worker's loop having come round. A contradiction after a final answer is what P4-6 stores on the attempt and P5-4 in `evidence_conflicts`. Nothing a drill does may cause any of the three.
 
@@ -5827,11 +6596,11 @@ One command is new here. **`dbctl statements verify`** connects as the worker's 
 |---|---|---|---|
 | 1 `drill:api-killed` | the API ends at each of its three points while it creates a transfer, then a payout | the client hears nothing; its repeat with the same key succeeds and a second repeat gives the same resource; the first repeat is a replay only after the commit | one line for each point and operation |
 | 2 `drill:worker-killed` | the worker ends at each of its nine points | the provider accepted once and Atlas completed once, also when it had to ask, was told `not_found` and sent again under the same key; 100 deposit lines make 100 journals; the statement's files were written again to the same objects, and it is ready; a payout the provider says nothing about stays open with its money held | one line for each point, with the number of submissions |
-| 3 `drill:restore` | the database is restored to an instant at which the provider had accepted a payout and Atlas did not know, and another payout was reserved and was sent afterwards | the first payout is asked about again and completes once; the second is `submitted` with a committed hold before the API and the worker start, cannot be cancelled, and completes after an inquiry without being sent again; a transfer made after the instant is gone, and its client's repeat makes it once; an account number sealed under the older key version still opens after a rotation to a new pair; every sealed audit day verifies | recovery point exposure; restored, verified, writes reopened, each in seconds since the loss |
+| 3 `drill:restore` | the database is restored to an instant at which the provider had accepted a payout and Atlas did not know, and another payout was reserved and was sent afterwards | the first payout is asked about again and completes once; the second is `submitted` with a committed hold before the API and the worker start, cannot be cancelled, and completes after an inquiry without being sent again; a transfer made after the instant is gone, and its client's repeat makes it once; a payout made and paid after the instant is gone too, and its client's repeat is refused with `PAYOUTS_PAUSED`; the provider's file for the interval has exactly one line without a payout, and it is that one; after two people have lifted the pause a payout completes; an account number sealed under the older key version still opens after a rotation to a new pair; every sealed audit day verifies | recovery point exposure; restored, verified, writes reopened, payouts reopened, each in seconds since the loss |
 | 4 `drill:redis` | Redis stops under 20 transfers a second | no transfer notices; the limiter in front of sign-in admits a few requests and then answers 429 | the two counts |
 | 5 `drill:idp` | Keycloak stops | signed-in customers read and transfer; a payout without a fresh step-up is 403 `STEP_UP_REQUIRED`; an API started meanwhile gives up | how long that API tried |
 | 6 `drill:postgres-restart` | PostgreSQL is killed under 20 transfers a second and starts again | every client gets 503 and no other failure; every request is answered in the end; every transfer a client was told about exists | first attempts by class; how long the server was away |
-| 7 `drill:bad-migration` | on a restored copy, a migration that drops a column commits and the next one fails | the column is gone; restoring again brings it back; the restored copy serves | the time of the second restore |
+| 7 `drill:bad-migration` | on a restored copy, a migration that drops a column commits and the next one fails | the column is gone; restoring again brings it back; the restored copy serves, and creates payouts only after the pause was lifted as in drill 3 | the time of the second restore |
 | 8 `drill:pool` | 64 clients read without pause beside 20 transfers a second | every transfer is answered in the end | p99 of the transfers alone and beside the reads, 503s, and what the rule says |
 | 9 `drill:slow-clients` | 500 connections send half a header or half a body | each is closed within the server's own limit (5 s and 10 s) and 3 s; no transfer fails | — |
 | 10 `drill:clock-skew` | the worker's clock is 90 s ahead of the API's, then 90 s behind | payouts complete once in both cases | how long each took |
@@ -5933,25 +6702,29 @@ Run the drill again and record both results. Two pools do not make the server fa
 
 A drill starts the API, the worker and the simulator itself, and refuses to run when something already listens on their ports. It stops only what it started. Drills run after `drill:data`, in any order; drill 3 and drill 7 leave the original database as it was. `ATLAS_COMPOSE` may hold a command of several words, and `rig.compose` splits it at spaces, so no part of it may contain one.
 
-**What drill 3 does not show.** A payout that was created and paid after the instant exists at the provider and not in the restored database, where its money is back in the wallet. Its client's repeat makes a new payout with a new identifier, which is the provider's key, and the provider pays twice. Nothing in the API can prevent that after the loss. The exposure is the recovery point: at most 60 s of log by `archive_timeout`, in a design with one server. The settlement file finds it: its line names a payout Atlas does not have, which is a `missing_internal` exception (P5-4). `PERFORMANCE.md` says this under *Drills*, and so does the README. `dbctl recheck-payouts` does not help here: it covers the payouts the restored database still has. Nor can it know of a cancellation made after the instant: that payout is reserved again and will be paid, and `PAYOUTS.md` (P4-6) says to expect a customer who reports it.
+**What a restore still loses.** A payout that was created and paid after the instant exists at the provider and not in the restored database, where its money is back in the wallet. `recheck-payouts` pauses new payouts until the provider's files cover the interval and two people agree (P6-10). A repeat sent after that is still paid again. The drill shows the first half: the repeat is refused while payouts are paused, and with its old key also afterwards, because the refusal is stored under it for a day. A repeat with a new key would be a new payout. What stops it is a person who tells the customer, which is what `PAYOUTS.md` asks for before the pause is lifted. The exposure is the recovery point: at most 60 s of log by `archive_timeout`, in a design with one server. Nor does the restored database know of a cancellation made after the instant: that payout is reserved again and will be paid, and `PAYOUTS.md` (P4-6) says to expect a customer who reports it. `PERFORMANCE.md` says all this under *Drills*.
+
+**What the drill's evidence is.** The simulator makes the file from its own records, for the interval between the instant and the end of the recheck. In it is also the third payout, which the restored database still had and has completed by then, so its line matches. The drill looks at `missing_internal` alone: a payout accepted before the instant and completed after it has its line in another file, and is rightly `missing_provider` here. The lost payout's line is booked as no journal and becomes a `missing_internal` exception (P5-4). In `badMigration` the database is restored twice to the same instant, so its interval has one lost payout as well.
+
+**Not tried.** The Go of `cmd/drill` was compiled against stand-ins. No drill has run: neither the pause nor its approval existed when this was written.
 
 **Rebuild (DR-003).** In a new clone in an empty directory, with the container images already present: `time go tool -modfile=tools/task/go.mod task up`, then `task check`. Record the time of the first and whether the images and Go's build cache were warm. Stop the other clone's stack first: the ports are the same.
 
 **Tests first**
 
-31. `TestArmRefusesAnUnknownPoint` — `api.command.chnaged`: an error with the name in it; an empty name arms nothing.
-32. `TestOnlyTheArmedPointFires` — armed at `worker.submit.answered` with a function that counts: `Hit` of each point of `Worker` calls it once in all.
-33. `TestPointsAreDistinctAndNamedForTheirProcess` — no name occurs twice in `API` and `Worker`; every name begins with `api.` or `worker.`.
-34. `TestFailpointsAreRefusedInProduction` — in `cmd/api` and `cmd/worker`: `ATLAS_FAILPOINT` or `ATLAS_CLOCK_OFFSET` set with `ATLAS_ENV=production-reference` fails `load` and names the variable.
-35. `TestCommandCrashLeavesNothingOrEverything` — in `cmd/api/internal/server`, with a `die` that panics and a test that recovers: at `changed` and at `stored` no transfer, no key and no journal exists; at `committed` all three do, and the repeat is a replay. `AssertConsistent`. `Arm` is process-wide, so this test does not run in parallel and disarms with `t.Cleanup` by arming a point no code hits.
-36. `TestReconcileFindsEachContradiction` — in `cmd/drill`, over a `pgtest` database with one completed payout, one settled file and one transfer that was reversed through P6-3: each of the ten checks answers 0 as `atlas_worker`; then one row of each kind is changed as the owner (the transfer's amount; the transfer deleted; the hold's amount raised by one, and in a case of its own its `committed_at` cleared; a line's `applied_at` cleared; the approval's status set back to `approved`; an active payout hold for an identifier no payout has; an attempt with `failure_category` `contradiction`; and so on. Where a constraint refuses the change, the test drops the constraint first) and the matching check answers 1. A check that no change can make fail is not a check.
-37. `TestDrillRunsOnlyLocally` — `parse` with `ATLAS_ENV=test`: an error.
-38. `TestStatementsVerifyFindsAMissingAndAnAlteredObject` — one object deleted, one overwritten with one byte changed: both are named, exit code 1. A statement whose `expires_at` has passed and whose objects are gone is not named.
+38. `TestArmRefusesAnUnknownPoint` — `api.command.chnaged`: an error with the name in it; an empty name arms nothing.
+39. `TestOnlyTheArmedPointFires` — armed at `worker.submit.answered` with a function that counts: `Hit` of each point of `Worker` calls it once in all.
+40. `TestPointsAreDistinctAndNamedForTheirProcess` — no name occurs twice in `API` and `Worker`; every name begins with `api.` or `worker.`.
+41. `TestFailpointsAreRefusedInProduction` — in `cmd/api` and `cmd/worker`: `ATLAS_FAILPOINT` or `ATLAS_CLOCK_OFFSET` set with `ATLAS_ENV=production-reference` fails `load` and names the variable.
+42. `TestCommandCrashLeavesNothingOrEverything` — in `cmd/api/internal/server`, with a `die` that panics and a test that recovers: at `changed` and at `stored` no transfer, no key and no journal exists; at `committed` all three do, and the repeat is a replay. `AssertConsistent`. `Arm` is process-wide, so this test does not run in parallel and disarms with `t.Cleanup` by arming a point no code hits.
+43. `TestReconcileFindsEachContradiction` — in `cmd/drill`, over a `pgtest` database with one completed payout, one settled file and one transfer that was reversed through P6-3: each of the ten checks answers 0 as `atlas_worker`; then one row of each kind is changed as the owner (the transfer's amount; the transfer deleted; the hold's amount raised by one, and in a case of its own its `committed_at` cleared; a line's `applied_at` cleared; the approval's status set back to `approved`; an active payout hold for an identifier no payout has; an attempt with `failure_category` `contradiction`; and so on. Where a constraint refuses the change, the test drops the constraint first) and the matching check answers 1. A check that no change can make fail is not a check.
+44. `TestDrillRunsOnlyLocally` — `parse` with `ATLAS_ENV=test`: an error.
+45. `TestStatementsVerifyFindsAMissingAndAnAlteredObject` — one object deleted, one overwritten with one byte changed: both are named, exit code 1. A statement whose `expires_at` has passed and whose objects are gone is not named.
 
 **Steps**
 
-1. `failpoint` with tests 31 to 33; the calls; the settings; tests 34 and 35.
-2. `reconcile.go` with test 36; `dbctl statements verify` with test 38.
+1. `failpoint` with tests 38 to 40; the calls; the settings; tests 41 and 42.
+2. `reconcile.go` with test 43; `dbctl statements verify` with test 45.
 3. `rig.go`, `traffic.go`, drill 1. Run it. Then plant the defect it is for: move `idempotency.Complete` outside the transaction on a scratch branch, and see drill 1 fail. Say so in the pull request.
 4. Drill 2, with the same proof: on the scratch branch let the submit handler call the provider with a random key.
 5. The compose service, `point.sh`, drills 3 and 7. Then drills 4, 5, 6, 8, 9, 10.
@@ -5967,49 +6740,151 @@ A drill starts the API, the worker and the simulator itself, and refuses to run 
 
 ## P7-5 · Signed verification report
 
-**Goal** A verification run can be handed to someone who has no access to the database: what was checked, in which database, at which revision, with what result, in a form that shows any later change (LED-034).
+**Goal** What a verification found is written down once a day, signed, and kept so that a report somebody later changes or removes is missed (`DECISIONS.md` 5.13). One of them can be handed to a person who has no access to the database: what was checked, how, in which database, at which revision, with what result (LED-034).
 
-**Needs** P7-1, P7-3 (`alone`, if branch B was taken), P7-4 (`postgres-drill`), P6-7 (the signing key and its names).
+**Needs** P7-1, P7-3 (branch B's passes, if it was taken), P7-4 (`postgres-drill`, `reconcile`), P6-7 (the signing key and its names; the day's manifest), P6-1 (`audit.List`).
 
-**Read first** PHASE-03 LED-034; `DECISIONS.md` 10.6, 10.7; P6-7; [TESTING-AND-CI](../TESTING-AND-CI.md) §8; `.github/workflows/scheduled.yml` and `release.yml`.
+**Read first** PHASE-03 LED-034; `DECISIONS.md` 5.13, 10.6, 10.7; P1-2 (the triggers); P6-7; [TESTING-AND-CI](../TESTING-AND-CI.md) §8; `.github/workflows/scheduled.yml` and `release.yml`.
 
 **Contract first** Nothing.
+
+**The chain.** A report's digest is SHA-256 over the report's bytes followed by its 64 signature bytes. It is in three places: in the report's own row, inside the next report, which is signed too, and in an audit entry, `ledger.verification.report` with the reason `sha256:<64 hex digits>`, written in the same transaction. P6-7's manifest covers every audit entry of its day, so the day's signed manifest covers the digest. P6-7's format does not change for this.
 
 **The format** One JSON object in the canonical form of RFC 8785: members sorted, no optional space, no line end. Counts are strings, as every 64-bit number in Atlas's JSON is.
 
 | Member | Content |
 |---|---|
 | `kind`, `version` | `atlas.ledger.verification_report`, 1 |
-| `run_id` | the row of `verification_runs` |
-| `started_at`, `finished_at` | UTC |
-| `accounts`, `journals`, `postings` | what the run covered, counted on the run's own snapshot |
-| `variances` | each with `kind` and `account` or `journal`; empty when clean. No amount and no owner |
+| `number`, `previous_sha256` | its place in the chain: 1, 2, 3; the digest of the report before it, 64 zeros for the first |
+| `method`, `basis` | `full` or `pieces`, and one or more sentences that say what that proves (below) |
+| `run_id` or `pass_id` | the row of `verification_runs`, or of `verification_passes` |
+| `started_at`, `finished_at` | UTC. For a pass, when its first and its last piece began |
+| `accounts`, `journals`, `postings` | what was covered. For a full run counted on its own snapshot; for a pass the sum of what its pieces read |
+| `pieces` | for a pass, each piece: its number, run, walk, instant and the rows it read |
+| `variances_found`, `variances` | how many; and the first thousand, each with `kind` and `account`, `journal` or `currency`. No amount and no owner |
 | `database_system_id` | PostgreSQL's identifier of the cluster, which a restored copy shares with its original |
 | `migration_head`, `migration_sha256` | the newest migration applied |
-| `commit` | the revision `dbctl` was built from |
+| `commit` | the revision the program was built from |
 
-The signature is a file beside it, one line: the key's name, a space, 64 bytes in base64url. It is Ed25519 with a context string (Ed25519ctx, RFC 8032), over exactly the bytes of the report.
+The signature is Ed25519 with a context string (Ed25519ctx, RFC 8032), over exactly the bytes of the report.
 
-**Create**
+**What a report attests**
+
+| `method` | It says | It does not say |
+|---|---|---|
+| `full` | on one snapshot, taken at the start, every account and every journal was checked, with this result | anything about the amounts held, which `verify_holds` checks in a transaction of its own (P4-1). `dbctl verify --report` runs it afterwards and exits with 1 if it finds something |
+| `pieces` | one complete pass, with its identifier, start and end: each account, its held amount and each journal was checked once, on the snapshot of the piece that is listed; at the instant of the last piece all balances added up to zero in each currency | that there was an instant at which the whole ledger was checked. The pieces are snapshots at different instants. What changed behind the cursor is in the next pass's report |
+
+Both sentences are in the report itself, as `basis`, because its reader may have nothing else.
+
+**Create** the table:
+
+```sql
+-- file: db/migrations/NNNN_ledger_verification_reports.sql
+-- Signed verification reports, each naming the digest of the one before it.
+-- A row that is changed, removed or put in later breaks the chain.
+
+SET LOCAL ROLE atlas_ledger_owner;
+
+CREATE TABLE atlas_ledger.verification_reports (
+    report_no       bigint      NOT NULL,  -- 1, 2, 3, without gaps
+    created_at      timestamptz NOT NULL,
+    body            bytea       NOT NULL,  -- the report, in canonical form
+    key_id          text        NOT NULL,
+    signature       bytea       NOT NULL,  -- Ed25519, over body
+    previous_sha256 bytea       NOT NULL,  -- sha256 of the report before it; 32 zero bytes for the first
+    sha256          bytea       NOT NULL,  -- of body and signature, one after the other
+    CONSTRAINT verification_reports_pkey PRIMARY KEY (report_no),
+    CONSTRAINT verification_reports_report_no_check CHECK (report_no >= 1),
+    CONSTRAINT verification_reports_body_check CHECK (octet_length(body) BETWEEN 2 AND 4194304),
+    CONSTRAINT verification_reports_key_id_check CHECK (key_id ~ '^[a-z0-9-]{1,40}$'),
+    CONSTRAINT verification_reports_signature_check CHECK (octet_length(signature) = 64),
+    CONSTRAINT verification_reports_previous_sha256_check CHECK (octet_length(previous_sha256) = 32),
+    CONSTRAINT verification_reports_sha256_check CHECK (sha256 = sha256(body || signature))
+);
+
+GRANT SELECT ON atlas_ledger.verification_reports TO atlas_worker, atlas_reporting_read;
+
+-- The triggers journals have, for the same reason: the owner's own mistake.
+CREATE TRIGGER verification_reports_immutable BEFORE UPDATE OR DELETE ON atlas_ledger.verification_reports
+    FOR EACH ROW EXECUTE FUNCTION atlas_ledger.reject_change();
+CREATE TRIGGER verification_reports_no_truncate BEFORE TRUNCATE ON atlas_ledger.verification_reports
+    FOR EACH STATEMENT EXECUTE FUNCTION atlas_ledger.reject_change();
+
+-- Adds a report to the end of the chain, and only there. p_report_no and
+-- p_previous_sha256 are what the signed body says. Of two callers who both
+-- read the same last report, the second waits for the first and then gets a
+-- unique violation.
+CREATE FUNCTION atlas_ledger.append_report(
+    p_report_no       bigint,
+    p_previous_sha256 bytea,
+    p_body            bytea,
+    p_key_id          text,
+    p_signature       bytea,
+    p_now             timestamptz,
+    OUT o_sha256 bytea
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_last     bigint;
+    v_previous bytea;
+BEGIN
+    SELECT r.report_no, r.sha256 INTO v_last, v_previous
+      FROM atlas_ledger.verification_reports r
+     ORDER BY r.report_no DESC
+     LIMIT 1;
+    IF p_report_no IS DISTINCT FROM coalesce(v_last, 0) + 1
+       OR p_previous_sha256 IS DISTINCT FROM coalesce(v_previous, decode(repeat('00', 32), 'hex'))
+    THEN
+        RAISE EXCEPTION 'ledger: the report does not follow the last one' USING ERRCODE = 'AL001';
+    END IF;
+    o_sha256 := sha256(p_body || p_signature);
+    INSERT INTO atlas_ledger.verification_reports
+        (report_no, created_at, body, key_id, signature, previous_sha256, sha256)
+    VALUES (p_report_no, p_now, p_body, p_key_id, p_signature, p_previous_sha256, o_sha256);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION atlas_ledger.append_report FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION atlas_ledger.append_report TO atlas_worker;
+
+RESET ROLE;
+```
+
+- *Append-only* is made of what journals have (P1-2): no role but the owner has `INSERT`, `UPDATE`, `DELETE` or `TRUNCATE`; the owner cannot log in; two triggers stop the owner's own mistake. The one way in is `append_report`, which `atlas_worker` alone may execute and which only ever adds the next number. `atlas_api` may not even read.
+- The function cannot check a signature, because PostgreSQL has no Ed25519. So whoever has the worker's database password can add a row that is no report. It cannot pass for one: `reports verify` names it. What it cannot do is replace one.
+- `sha256` is a `CHECK`, so a row whose digest does not belong to its content cannot be stored at all.
+
+This applied to PostgreSQL 18.7 on top of [ledger_draft.sql](ledger_draft.sql) without an error, and the refusals of tests 52 and 53 were seen there. `report.go`, `report_pass.go` and `chain.go` below were compiled with stand-ins for the platform packages and run against that database as `atlas_worker`: a full report and one of a pass were made and read back, and each break of test 51 was named. The worker's loop, the commands of `dbctl` and the workflow were not run.
 
 ```go
-// file: cmd/dbctl/report.go
+// file: internal/ledger/report.go
 
-package main
+package ledger
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/MichaelSeveen/atlas/internal/platform/audit"
+	"github.com/MichaelSeveen/atlas/internal/platform/logx"
+	"github.com/MichaelSeveen/atlas/internal/platform/pg"
 )
 
 // reportKind and reportContext tie a signature to this document and to nothing
@@ -6018,36 +6893,227 @@ import (
 const (
 	reportKind    = "atlas.ledger.verification_report"
 	reportContext = "atlas ledger verification report v1"
-	maxReport     = 4 << 20
+	reportAction  = "ledger.verification.report" // of the audit entry that names a report's digest
+	maxReport     = 4 << 20                      // verification_reports_body_check
+	maxListed     = 1000                         // variances written out; all are counted
 )
 
-// verificationReport is what a verification run found, and in which database.
-// It names accounts and journals and holds no amount and no owner.
-type verificationReport struct {
+// What a report proves depends on how the ledger was read, and it says so
+// itself, to a reader who has nothing else.
+const (
+	basisFull = "The whole ledger was checked on one snapshot of the database. " +
+		"Amounts held were checked apart and are not in this report."
+	basisPieces = "The ledger was checked in pieces. Each piece was checked on one snapshot of its own, " +
+		"at the time given for it, and the snapshots are of different instants: there is no instant at which " +
+		"the whole ledger was checked. Only the last piece saw every balance at once, and it checked that " +
+		"each currency adds up to zero."
+)
+
+// VerificationReport is what a verification found, and in which database. It
+// names accounts and journals and holds no amount and no owner.
+type VerificationReport struct {
 	Kind             string           `json:"kind"`
 	Version          int              `json:"version"`
-	RunID            string           `json:"run_id"`
+	Number           int64            `json:"number,string"`
+	PreviousSHA256   string           `json:"previous_sha256"`
+	Method           string           `json:"method"` // "full" or "pieces"
+	Basis            string           `json:"basis"`
+	RunID            string           `json:"run_id,omitempty"`  // of a full run
+	PassID           string           `json:"pass_id,omitempty"` // of a pass
 	StartedAt        time.Time        `json:"started_at"`
 	FinishedAt       time.Time        `json:"finished_at"`
 	Accounts         int64            `json:"accounts,string"`
 	Journals         int64            `json:"journals,string"`
 	Postings         int64            `json:"postings,string"`
-	Variances        []reportVariance `json:"variances"`
+	Pieces           []ReportPiece    `json:"pieces,omitempty"`
+	VariancesFound   int64            `json:"variances_found,string"`
+	Variances        []ReportVariance `json:"variances"`
 	DatabaseSystemID string           `json:"database_system_id"`
 	MigrationHead    string           `json:"migration_head"`
 	MigrationSHA256  string           `json:"migration_sha256"`
 	Commit           string           `json:"commit"`
 }
 
-type reportVariance struct {
-	Kind    string `json:"kind"`
-	Account string `json:"account,omitempty"`
-	Journal string `json:"journal,omitempty"`
+// ReportPiece is one piece of the pass a report is about.
+type ReportPiece struct {
+	Number   int       `json:"number"`
+	RunID    string    `json:"run_id"`
+	Walk     string    `json:"walk"`
+	At       time.Time `json:"at"`
+	RowsRead int64     `json:"rows_read,string"`
 }
 
-// canonical returns the one byte sequence that stands for r: RFC 8785, which
-// sorts the members and leaves no optional space.
-func canonical(r verificationReport) ([]byte, error) {
+// ReportVariance is one variance. Exactly one of its last three members is set.
+type ReportVariance struct {
+	Kind     string `json:"kind"`
+	Account  string `json:"account,omitempty"`
+	Journal  string `json:"journal,omitempty"`
+	Currency string `json:"currency,omitempty"`
+}
+
+// SignedReport is a report with the bytes that were signed.
+type SignedReport struct {
+	VerificationReport
+
+	Body      []byte
+	KeyID     string
+	Signature []byte
+	SHA256    [32]byte // of Body and Signature; the next report names it
+}
+
+// SignatureFile is the text that is kept beside a copy of the report: the
+// key's name, a space and the signature in base64url.
+func (r SignedReport) SignatureFile() []byte {
+	return []byte(r.KeyID + " " + base64.RawURLEncoding.EncodeToString(r.Signature) + "\n")
+}
+
+// Reporter signs verification reports and adds them to the chain.
+type Reporter struct {
+	keyID  string
+	key    ed25519.PrivateKey
+	commit string
+	now    func() time.Time
+}
+
+// NewReporter returns a Reporter for the 32-byte seed. commit is the revision
+// of the running program. It refuses a seed whose public key is not the one
+// keys holds under keyID: a report nobody can check is worth nothing.
+func NewReporter(keyID string, seed logx.Secret, keys audit.VerifyKeys, commit string, now func() time.Time) (*Reporter, error) {
+	raw := []byte(seed.Reveal())
+	if len(raw) != ed25519.SeedSize {
+		return nil, errors.New("ledger: the signing key is not 32 bytes")
+	}
+	key := ed25519.NewKeyFromSeed(raw)
+	if known, ok := keys[keyID]; !ok || !known.Equal(key.Public()) {
+		return nil, errors.New("ledger: the signing key does not match the verification key of its identifier")
+	}
+	return &Reporter{keyID: keyID, key: key, commit: commit, now: now}, nil
+}
+
+const (
+	reportCounts = `
+		SELECT (SELECT count(*) FROM atlas_ledger.journals), (SELECT count(*) FROM atlas_ledger.postings)`
+	databaseSystem = `SELECT system_identifier::text FROM pg_control_system()`
+
+	selectLastReport = `
+		SELECT report_no, sha256, created_at
+		FROM atlas_ledger.verification_reports
+		ORDER BY report_no DESC
+		LIMIT 1`
+	appendReport = `SELECT o_sha256 FROM atlas_ledger.append_report($1, $2, $3, $4, $5, $6)`
+)
+
+// ReportFull verifies the whole ledger and adds the report of it to the chain.
+// tx must be REPEATABLE READ, so that the counts are of exactly what was
+// checked. pg.InTx repeats it when an account it has to freeze has moved.
+func (r *Reporter) ReportFull(ctx context.Context, tx pgx.Tx) (SignedReport, error) {
+	started := r.now().UTC()
+	found, err := Verify(ctx, tx, started)
+	if err != nil {
+		return SignedReport{}, err
+	}
+	body := VerificationReport{
+		Method: "full", Basis: basisFull, RunID: found.Run.String(), StartedAt: started,
+		Accounts: found.Accounts, VariancesFound: int64(len(found.Variances)),
+		Variances: listed(found.Variances[:min(len(found.Variances), maxListed)]),
+	}
+	if err := tx.QueryRow(ctx, reportCounts).Scan(&body.Journals, &body.Postings); err != nil {
+		return SignedReport{}, fmt.Errorf("count what was verified: %w", err)
+	}
+	body.FinishedAt = r.now().UTC()
+	return r.add(ctx, tx, body)
+}
+
+func listed(found []Variance) []ReportVariance {
+	out := make([]ReportVariance, len(found))
+	for i, v := range found {
+		out[i] = ReportVariance{Kind: v.Kind, Currency: v.Currency}
+		if !v.Account.IsZero() {
+			out[i].Account = v.Account.String()
+		}
+		if !v.Journal.IsZero() {
+			out[i].Journal = v.Journal.String()
+		}
+	}
+	return out
+}
+
+// add signs body as the next report, stores it, and records its digest in the
+// audit trail, which the day's manifest covers.
+func (r *Reporter) add(ctx context.Context, tx pgx.Tx, body VerificationReport) (SignedReport, error) {
+	last, previous, _, err := lastReport(ctx, tx)
+	if err != nil {
+		return SignedReport{}, err
+	}
+	body.Kind, body.Version, body.Commit = reportKind, 1, r.commit
+	body.Number, body.PreviousSHA256 = last+1, hex.EncodeToString(previous[:])
+	if err := tx.QueryRow(ctx, databaseSystem).Scan(&body.DatabaseSystemID); err != nil {
+		return SignedReport{}, fmt.Errorf("read the database's identifier: %w", err)
+	}
+	if body.MigrationHead, body.MigrationSHA256, err = pg.NewestMigration(ctx, tx); err != nil {
+		return SignedReport{}, err
+	}
+	out := SignedReport{VerificationReport: body, KeyID: r.keyID}
+	if out.Body, err = canonicalReport(body); err != nil {
+		return SignedReport{}, err
+	}
+	if len(out.Body) > maxReport {
+		return SignedReport{}, fmt.Errorf("the verification report has %d bytes, more than %d", len(out.Body), maxReport)
+	}
+	out.Signature, err = r.key.Sign(nil, out.Body, &ed25519.Options{Hash: crypto.Hash(0), Context: reportContext})
+	if err != nil {
+		return SignedReport{}, fmt.Errorf("sign verification report: %w", err)
+	}
+	at := r.now()
+	var digest []byte
+	err = tx.QueryRow(ctx, appendReport, body.Number, previous[:], out.Body, out.KeyID, out.Signature, at).Scan(&digest)
+	if err != nil {
+		return SignedReport{}, fmt.Errorf("store verification report: %w", err)
+	}
+	out.SHA256 = reportDigest(out.Body, out.Signature)
+	if !bytes.Equal(digest, out.SHA256[:]) {
+		return SignedReport{}, errors.New("the database and the program disagree about a report's digest")
+	}
+	err = audit.Record(ctx, tx, audit.Entry{
+		Actor: audit.Actor{Kind: "system"}, Action: reportAction, Outcome: audit.Allowed,
+		Reason: digestReason(out.SHA256), At: at,
+	})
+	if err != nil {
+		return SignedReport{}, err
+	}
+	return out, nil
+}
+
+// lastReport returns the number and digest of the newest report and when it
+// was made. All three are zero when there is none.
+func lastReport(ctx context.Context, db pg.DB) (number int64, digest [32]byte, at time.Time, err error) {
+	var raw []byte
+	err = db.QueryRow(ctx, selectLastReport).Scan(&number, &raw, &at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, digest, time.Time{}, nil
+	}
+	if err != nil {
+		return 0, digest, time.Time{}, fmt.Errorf("read the last verification report: %w", err)
+	}
+	copy(digest[:], raw)
+	return number, digest, at, nil
+}
+
+// ReportDue reports whether the UTC day of now has no report yet.
+func (r *Reporter) ReportDue(ctx context.Context, db pg.DB) (bool, error) {
+	_, _, at, err := lastReport(ctx, db)
+	return at.Before(r.now().UTC().Truncate(24 * time.Hour)), err
+}
+
+func reportDigest(body, signature []byte) [32]byte {
+	return sha256.Sum256(bytes.Join([][]byte{body, signature}, nil))
+}
+
+func digestReason(digest [32]byte) string { return "sha256:" + hex.EncodeToString(digest[:]) }
+
+// canonicalReport returns the one byte sequence that stands for r: RFC 8785,
+// which sorts the members and leaves no optional space.
+func canonicalReport(r VerificationReport) ([]byte, error) {
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return nil, fmt.Errorf("encode verification report: %w", err)
@@ -6059,77 +7125,352 @@ func canonical(r verificationReport) ([]byte, error) {
 	return v, nil
 }
 
-// signReport returns the signature file for body: the key's name, a space and
-// the signature in base64url.
-func signReport(keyID string, key ed25519.PrivateKey, body []byte) ([]byte, error) {
-	sig, err := key.Sign(nil, body, &ed25519.Options{Hash: crypto.Hash(0), Context: reportContext})
-	if err != nil {
-		return nil, fmt.Errorf("sign verification report: %w", err)
-	}
-	return []byte(keyID + " " + base64.RawURLEncoding.EncodeToString(sig) + "\n"), nil
-}
-
-// checkReport returns the report in body if sig is a signature over exactly
-// those bytes by one of keys.
-func checkReport(keys map[string]ed25519.PublicKey, body, sig []byte) (verificationReport, error) {
-	keyID, encoded, ok := strings.Cut(strings.TrimSuffix(string(sig), "\n"), " ")
-	if !ok {
-		return verificationReport{}, errors.New("signature file: want a key name, a space and a signature")
-	}
+// readReport returns the report in body if signature is one of keys' over
+// exactly those bytes.
+func readReport(keys audit.VerifyKeys, body []byte, keyID string, signature []byte) (VerificationReport, error) {
 	key, ok := keys[keyID]
 	if !ok {
-		return verificationReport{}, fmt.Errorf("signature file: no verify key named %q", keyID)
+		return VerificationReport{}, fmt.Errorf("no verification key is named %q", keyID)
 	}
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
-	if err != nil {
-		return verificationReport{}, errors.New("signature file: the signature is not base64url")
+	if err := ed25519.VerifyWithOptions(key, body, signature, &ed25519.Options{Context: reportContext}); err != nil {
+		return VerificationReport{}, errors.New("the signature does not match the report")
 	}
-	if err := ed25519.VerifyWithOptions(key, body, raw, &ed25519.Options{Context: reportContext}); err != nil {
-		return verificationReport{}, errors.New("the signature does not match the report")
-	}
-	var r verificationReport
+	var r VerificationReport
 	if err := json.Unmarshal(body, &r, json.RejectUnknownMembers(true)); err != nil {
-		return verificationReport{}, fmt.Errorf("read verification report: %w", err)
+		return VerificationReport{}, fmt.Errorf("read verification report: %w", err)
 	}
 	if r.Kind != reportKind || r.Version != 1 {
-		return verificationReport{}, errors.New("this is not a version 1 verification report")
+		return VerificationReport{}, errors.New("this is not a version 1 verification report")
 	}
-	again, err := canonical(r)
+	again, err := canonicalReport(r)
 	if err != nil {
-		return verificationReport{}, err
+		return VerificationReport{}, err
 	}
 	if !bytes.Equal(again, body) {
-		return verificationReport{}, errors.New("the report is not in canonical form")
+		return VerificationReport{}, errors.New("the report is not in canonical form")
 	}
 	return r, nil
 }
 
-// readBounded reads a file of at most maxReport bytes.
-func readBounded(path string) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // the path is the operator's own argument
+// ReadReportFile checks a copy of a report against the signature file kept
+// beside it. It needs no database.
+func ReadReportFile(keys audit.VerifyKeys, body, signatureFile []byte) (VerificationReport, error) {
+	keyID, encoded, ok := strings.Cut(strings.TrimSuffix(string(signatureFile), "\n"), " ")
+	if !ok {
+		return VerificationReport{}, errors.New("signature file: want a key name, a space and a signature")
+	}
+	signature, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
 	if err != nil {
-		return nil, err
+		return VerificationReport{}, errors.New("signature file: the signature is not base64url")
 	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxReport+1))
+	return readReport(keys, body, keyID, signature)
+}
+```
+
+On branch B also the report of a pass. On branch A leave this file out, and `Currency: v.Currency` in `listed`:
+
+```go
+// file: internal/ledger/report_pass.go
+
+package ledger
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+const (
+	selectReportedPass = `
+		SELECT started_at, finished_at, variances
+		FROM atlas_ledger.verification_passes
+		WHERE pass_id = $1 AND finished_at IS NOT NULL`
+	selectPieces = `
+		SELECT piece_no, run_id, walk, started_at, rows_read, accounts_checked
+		FROM atlas_ledger.verification_runs
+		WHERE pass_id = $1
+		ORDER BY piece_no`
+	selectPassVariances = `
+		SELECT v.kind, v.account_id, v.journal_id, coalesce(v.currency, '')
+		FROM atlas_ledger.verification_runs r
+		JOIN atlas_ledger.verification_variances v ON v.run_id = r.run_id
+		WHERE r.pass_id = $1
+		ORDER BY r.piece_no, v.kind, v.account_id, v.journal_id, v.currency
+		LIMIT $2`
+)
+
+// ReportPass adds the report of a pass that has ended to the chain. It checks
+// nothing again: it says what each piece recorded when it ran.
+func (r *Reporter) ReportPass(ctx context.Context, tx pgx.Tx, pass PassID) (SignedReport, error) {
+	body := VerificationReport{Method: "pieces", Basis: basisPieces, PassID: pass.String()}
+	err := tx.QueryRow(ctx, selectReportedPass, pass).Scan(&body.StartedAt, &body.FinishedAt, &body.VariancesFound)
 	if err != nil {
-		return nil, err
+		return SignedReport{}, fmt.Errorf("load the pass to report: %w", err)
 	}
-	if len(b) > maxReport {
-		return nil, fmt.Errorf("%s is larger than %d bytes", path, maxReport)
+	body.StartedAt, body.FinishedAt = body.StartedAt.UTC(), body.FinishedAt.UTC()
+	rows, err := tx.Query(ctx, selectPieces, pass)
+	if err != nil {
+		return SignedReport{}, fmt.Errorf("list the pieces to report: %w", err)
 	}
-	return b, nil
+	var (
+		piece    ReportPiece
+		run      RunID
+		at       time.Time
+		accounts int64
+	)
+	_, err = pgx.ForEachRow(rows, []any{&piece.Number, &run, &piece.Walk, &at, &piece.RowsRead, &accounts}, func() error {
+		piece.RunID, piece.At = run.String(), at.UTC()
+		body.Pieces = append(body.Pieces, piece)
+		body.Accounts += accounts
+		switch piece.Walk {
+		case "accounts":
+			body.Postings += piece.RowsRead
+		case "journals":
+			body.Journals += piece.RowsRead
+		}
+		return nil
+	})
+	if err != nil {
+		return SignedReport{}, fmt.Errorf("list the pieces to report: %w", err)
+	}
+	rows, err = tx.Query(ctx, selectPassVariances, pass, maxListed)
+	if err != nil {
+		return SignedReport{}, fmt.Errorf("list the variances to report: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, scanVariance)
+	if err != nil {
+		return SignedReport{}, fmt.Errorf("list the variances to report: %w", err)
+	}
+	body.Variances = listed(found)
+	return r.add(ctx, tx, body)
 }
 ```
 
 ```go
-// file: cmd/dbctl/verify.go
+// file: internal/ledger/chain.go
+
+package ledger
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/MichaelSeveen/atlas/internal/platform/audit"
+	"github.com/MichaelSeveen/atlas/internal/platform/pg"
+)
+
+// ErrReportNotFound reports a number the chain does not hold.
+var ErrReportNotFound = errors.New("ledger: no verification report has this number")
+
+// Chain is what a check of all stored reports found.
+type Chain struct {
+	Reports int64     // checked and good, counted from the first
+	Last    time.Time // when the last good one was made
+	Digest  [32]byte  // of the last good one
+	Break   string    // what is wrong with the one after it; empty when the chain is whole
+}
+
+const (
+	selectReports = `
+		SELECT report_no, created_at, body, key_id, signature, previous_sha256, sha256
+		FROM atlas_ledger.verification_reports
+		ORDER BY report_no`
+	selectReport = `
+		SELECT report_no, created_at, body, key_id, signature, previous_sha256, sha256
+		FROM atlas_ledger.verification_reports
+		WHERE report_no = $1`
+)
+
+// storedReport is a row of the chain as it is, whatever is wrong with it.
+type storedReport struct {
+	number           int64
+	at               time.Time
+	body             []byte
+	keyID            string
+	signature        []byte
+	previous, digest []byte
+}
+
+func (s *storedReport) fields() []any {
+	return []any{&s.number, &s.at, &s.body, &s.keyID, &s.signature, &s.previous, &s.digest}
+}
+
+// CheckReports walks the chain from the first report and stops at the first
+// thing that does not fit. tx must be REPEATABLE READ: a report and its audit
+// entry are then both seen or both not.
+func CheckReports(ctx context.Context, tx pgx.Tx, keys audit.VerifyKeys) (Chain, error) {
+	recorded, err := recordedDigests(ctx, tx)
+	if err != nil {
+		return Chain{}, err
+	}
+	rows, err := tx.Query(ctx, selectReports)
+	if err != nil {
+		return Chain{}, fmt.Errorf("read verification reports: %w", err)
+	}
+	defer rows.Close()
+	var c Chain
+	for rows.Next() {
+		var s storedReport
+		if err := rows.Scan(s.fields()...); err != nil {
+			return Chain{}, fmt.Errorf("read verification reports: %w", err)
+		}
+		if c.Break = follows(s, c, keys, recorded); c.Break != "" {
+			return c, nil
+		}
+		c.Reports, c.Last, c.Digest = s.number, s.at, [32]byte(s.digest)
+		delete(recorded, digestReason(c.Digest))
+	}
+	if err := rows.Err(); err != nil {
+		return Chain{}, fmt.Errorf("read verification reports: %w", err)
+	}
+	// An entry left over names a report that was here once.
+	if len(recorded) > 0 {
+		c.Break = fmt.Sprintf("the audit trail records %d reports that are not in the chain", len(recorded))
+	}
+	return c, nil
+}
+
+// follows says what is wrong with s as the report after c, or nothing.
+func follows(s storedReport, c Chain, keys audit.VerifyKeys, recorded map[string]bool) string {
+	digest := reportDigest(s.body, s.signature)
+	if s.number != c.Reports+1 {
+		return fmt.Sprintf("it is missing: the next one is number %d", s.number)
+	}
+	if !bytes.Equal(s.digest, digest[:]) {
+		return "its digest is not that of its content"
+	}
+	if !bytes.Equal(s.previous, c.Digest[:]) {
+		return "it does not name the digest of the report before it"
+	}
+	r, err := readReport(keys, s.body, s.keyID, s.signature)
+	if err != nil {
+		return err.Error()
+	}
+	if r.Number != s.number || r.PreviousSHA256 != hex.EncodeToString(s.previous) {
+		return "what was signed names another place in the chain"
+	}
+	if !recorded[digestReason(digest)] {
+		return "no audit entry records its digest"
+	}
+	return ""
+}
+
+// recordedDigests returns the reason of every audit entry about a report.
+func recordedDigests(ctx context.Context, db pg.DB) (map[string]bool, error) {
+	const page = 1000
+	digests := map[string]bool{}
+	q := audit.Query{Action: reportAction, Limit: page}
+	for {
+		entries, err := audit.List(ctx, db, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			digests[e.Reason] = true
+		}
+		if len(entries) < page {
+			return digests, nil
+		}
+		q.Before = entries[page-1].ID
+	}
+}
+
+// FindReport returns a stored report, so that a copy can be given to somebody.
+func FindReport(ctx context.Context, db pg.DB, keys audit.VerifyKeys, number int64) (SignedReport, error) {
+	var s storedReport
+	err := db.QueryRow(ctx, selectReport, number).Scan(s.fields()...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SignedReport{}, ErrReportNotFound
+	}
+	if err != nil {
+		return SignedReport{}, fmt.Errorf("read verification report: %w", err)
+	}
+	r, err := readReport(keys, s.body, s.keyID, s.signature)
+	if err != nil {
+		return SignedReport{}, err
+	}
+	return SignedReport{
+		VerificationReport: r, Body: s.body, KeyID: s.keyID, Signature: s.signature,
+		SHA256: reportDigest(s.body, s.signature),
+	}, nil
+}
+```
+
+```go
+// file: cmd/worker/report.go
 
 package main
 
 import (
 	"context"
-	"crypto/ed25519"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/MichaelSeveen/atlas/internal/ledger"
+	"github.com/MichaelSeveen/atlas/internal/platform/pg"
+)
+
+// reportDaily adds a verification report to the chain when the UTC day has
+// none yet. write is Reporter.ReportFull, or ReportPass for the pass that has
+// just ended.
+func reportDaily(ctx context.Context, pool *pgxpool.Pool, r *ledger.Reporter, log *slog.Logger,
+	write func(context.Context, pgx.Tx) (ledger.SignedReport, error),
+) error {
+	due, err := r.ReportDue(ctx, pool)
+	if err != nil || !due {
+		return err
+	}
+	var (
+		made ledger.SignedReport
+		mine bool
+	)
+	err = pg.InTx(ctx, pool, func(tx pgx.Tx) error {
+		// It must come before the transaction's first query.
+		if _, err := tx.Exec(ctx, `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`); err != nil {
+			return fmt.Errorf("take one snapshot: %w", err)
+		}
+		if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, verifyLock).Scan(&mine); err != nil {
+			return fmt.Errorf("lock verification: %w", err)
+		}
+		if !mine {
+			return nil
+		}
+		var err error
+		made, err = write(ctx, tx)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("report verification: %w", err)
+	}
+	if mine {
+		// This line is a copy of the digest outside the database.
+		log.InfoContext(ctx, "verification reported", "number", made.Number, "method", made.Method,
+			"variances", made.VariancesFound, "report_sha256", hex.EncodeToString(made.SHA256[:]), "key", made.KeyID)
+	}
+	return nil
+}
+```
+
+```go
+// file: cmd/dbctl/report.go
+
+package main
+
+import (
+	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -6140,98 +7481,98 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/MichaelSeveen/atlas/cmd/internal/load"
 	"github.com/MichaelSeveen/atlas/internal/ledger"
+	"github.com/MichaelSeveen/atlas/internal/platform/audit"
 	"github.com/MichaelSeveen/atlas/internal/platform/pg"
 )
 
-const (
-	reportCounts = `
-		SELECT (SELECT count(*) FROM atlas_ledger.journals), (SELECT count(*) FROM atlas_ledger.postings),
-		       (SELECT system_identifier::text FROM pg_control_system())`
+// maxFile bounds what is read from a report's file: more than any report has.
+const maxFile = 8 << 20
 
-	migrationHead = `
-		SELECT name, encode(sha256, 'hex') FROM atlas_platform.schema_migrations ORDER BY name DESC LIMIT 1`
-)
-
-// verifyForReport verifies the whole ledger and counts what it covered, on one
-// snapshot, so the counts are of exactly what was checked.
-func verifyForReport(ctx context.Context, worker *pgxpool.Pool, now func() time.Time, statementTimeout time.Duration) (verificationReport, error) {
-	var out verificationReport
-	err := pg.InTx(ctx, worker, func(tx pgx.Tx) error {
+// onOneSnapshot runs f in a REPEATABLE READ transaction as the worker's role.
+func onOneSnapshot(ctx context.Context, worker *pgxpool.Pool, limit time.Duration, f func(pgx.Tx) error) error {
+	return pg.InTx(ctx, worker, func(tx pgx.Tx) error {
 		// It must come before the transaction's first query.
 		if _, err := tx.Exec(ctx, `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`); err != nil {
 			return fmt.Errorf("take one snapshot: %w", err)
 		}
-		if err := limitStatements(ctx, tx, statementTimeout); err != nil {
+		if err := limitStatements(ctx, tx, limit); err != nil {
 			return err
 		}
-		started := now()
-		found, err := ledger.Verify(ctx, tx, started)
-		if err != nil {
-			return err
-		}
-		r := verificationReport{
-			Kind: reportKind, Version: 1, RunID: found.Run.String(), StartedAt: started,
-			Accounts: found.Accounts, Variances: make([]reportVariance, 0, len(found.Variances)), Commit: load.Revision(),
-		}
-		for _, v := range found.Variances {
-			line := reportVariance{Kind: v.Kind}
-			if !v.Account.IsZero() {
-				line.Account = v.Account.String()
-			}
-			if !v.Journal.IsZero() {
-				line.Journal = v.Journal.String()
-			}
-			r.Variances = append(r.Variances, line)
-		}
-		if err := tx.QueryRow(ctx, reportCounts).Scan(&r.Journals, &r.Postings, &r.DatabaseSystemID); err != nil {
-			return fmt.Errorf("count what was verified: %w", err)
-		}
-		if err := tx.QueryRow(ctx, migrationHead).Scan(&r.MigrationHead, &r.MigrationSHA256); err != nil {
-			return fmt.Errorf("read the newest migration: %w", err)
-		}
-		r.FinishedAt = now()
-		out = r
-		return nil
+		return f(tx)
 	})
-	return out, err
 }
 
-// writeReport verifies, writes the report to path and its signature beside it
-// with the ending .sig, and fails after writing both when a variance was found:
-// a bad result is reported as faithfully as a good one.
-func writeReport(ctx context.Context, worker *pgxpool.Pool, now func() time.Time, statementTimeout time.Duration,
-	keyID string, key ed25519.PrivateKey, path string,
-) error {
-	r, err := verifyForReport(ctx, worker, now, statementTimeout)
+// reportFull verifies the whole ledger, adds the report of it to the chain and
+// writes a copy to path, with its signature beside it. It fails after doing all
+// of that when a variance was found: a bad result is reported as faithfully as
+// a good one.
+func reportFull(ctx context.Context, worker *pgxpool.Pool, r *ledger.Reporter, limit time.Duration, path string) error {
+	var made ledger.SignedReport
+	err := onOneSnapshot(ctx, worker, limit, func(tx pgx.Tx) error {
+		var err error
+		made, err = r.ReportFull(ctx, tx)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	body, err := canonical(r)
-	if err != nil {
+	if err := writeCopy(path, made); err != nil {
 		return err
 	}
-	sig, err := signReport(keyID, key, body)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, body, 0o644); err != nil { //nolint:gosec // the report is meant to be read
-		return err
-	}
-	if err := os.WriteFile(signaturePath(path), sig, 0o644); err != nil { //nolint:gosec // and so is its signature
-		return err
-	}
-	if len(r.Variances) > 0 {
-		return fmt.Errorf("the ledger does not agree with its postings: %d variances, in %s", len(r.Variances), path)
+	if made.VariancesFound > 0 {
+		return fmt.Errorf("the ledger does not agree with its postings: %d variances, in %s", made.VariancesFound, path)
 	}
 	return nil
 }
 
+func writeCopy(path string, r ledger.SignedReport) error {
+	if err := os.WriteFile(path, r.Body, 0o644); err != nil { //nolint:gosec // the report is meant to be read
+		return err
+	}
+	return os.WriteFile(signaturePath(path), r.SignatureFile(), 0o644) //nolint:gosec // and so is its signature
+}
+
 func signaturePath(report string) string { return strings.TrimSuffix(report, ".json") + ".sig" }
 
-// checkFiles checks a report against its signature and prints what it says.
-func checkFiles(w io.Writer, keys map[string]ed25519.PublicKey, report, signature string) error {
+// copyReport writes a copy of a report that is in the chain.
+func copyReport(ctx context.Context, db pg.DB, keys audit.VerifyKeys, number int64, path string) error {
+	r, err := ledger.FindReport(ctx, db, keys, number)
+	if err != nil {
+		return err
+	}
+	return writeCopy(path, r)
+}
+
+// checkReports walks the whole chain and prints the first thing that is wrong
+// with it. It reports whether the chain is whole.
+func checkReports(ctx context.Context, worker *pgxpool.Pool, keys audit.VerifyKeys, limit time.Duration, out io.Writer) (bool, error) {
+	var c ledger.Chain
+	err := onOneSnapshot(ctx, worker, limit, func(tx pgx.Tx) error {
+		var err error
+		c, err = ledger.CheckReports(ctx, tx, keys)
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	if c.Reports > 0 {
+		fmt.Fprintf(out, "reports 1 to %d are good; the last was made %s and has the digest %s\n",
+			c.Reports, c.Last.UTC().Format(time.RFC3339), hex.EncodeToString(c.Digest[:]))
+	}
+	switch {
+	case c.Break != "":
+		fmt.Fprintf(out, "report %d: %s\n", c.Reports+1, c.Break)
+		return false, nil
+	case c.Reports == 0:
+		fmt.Fprintln(out, "there is no report yet")
+	}
+	return true, nil
+}
+
+// checkFiles checks a copy of a report against its signature and prints what
+// it says. It opens no database.
+func checkFiles(w io.Writer, keys audit.VerifyKeys, report, signature string) error {
 	body, err := readBounded(report)
 	if err != nil {
 		return err
@@ -6240,30 +7581,64 @@ func checkFiles(w io.Writer, keys map[string]ed25519.PublicKey, report, signatur
 	if err != nil {
 		return err
 	}
-	r, err := checkReport(keys, body, sig)
+	r, err := ledger.ReadReportFile(keys, body, sig)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "signature: good\nrun: %s, %s to %s\ncovered: %d accounts, %d journals, %d postings\nvariances: %d\ndatabase: %s, newest migration %s (%s)\ncommit: %s\n",
-		r.RunID, r.StartedAt.Format(time.RFC3339), r.FinishedAt.Format(time.RFC3339), r.Accounts, r.Journals, r.Postings,
-		len(r.Variances), r.DatabaseSystemID, r.MigrationHead, r.MigrationSHA256, r.Commit)
-	if len(r.Variances) > 0 {
+	fmt.Fprintf(w, "signature: good\nreport: %d, after %s\nmethod: %s, %d pieces, %s to %s\n%s\n",
+		r.Number, r.PreviousSHA256, r.Method, len(r.Pieces), r.StartedAt.Format(time.RFC3339), r.FinishedAt.Format(time.RFC3339), r.Basis)
+	fmt.Fprintf(w, "covered: %d accounts, %d journals, %d postings\nvariances: %d\ndatabase: %s, newest migration %s (%s)\ncommit: %s\n",
+		r.Accounts, r.Journals, r.Postings, r.VariancesFound, r.DatabaseSystemID, r.MigrationHead, r.MigrationSHA256, r.Commit)
+	if r.VariancesFound > 0 {
 		return errors.New("the report is genuine and says that the ledger did not agree with its postings")
 	}
 	return nil
+}
+
+// readBounded reads a file of at most maxFile bytes.
+func readBounded(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // the path is the operator's own argument
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxFile {
+		return nil, fmt.Errorf("%s is larger than %d bytes", path, maxFile)
+	}
+	return b, nil
 }
 ```
 
 **Modify**
 
-- `cmd/dbctl/main.go`: `dbctl verify --report PATH` calls `writeReport`; `dbctl verify --check REPORT SIGNATURE` calls `checkFiles` and opens no database. `dbctl verify` without either is unchanged. If P1-3 put that command into a file called `verify.go` already, what is above joins it. `pg.InTx` runs its function again after a deadlock or a serialization failure, so `verifyForReport` sets its result at the end and never appends to it. On branch A or B of P7-3, the report still calls the full `ledger.Verify`. On branch B, `writeReport` and the `VerifyHolds` after it run inside `alone`: the lock is taken before the REPEATABLE READ snapshot, so no scheduled run can have moved a watermark since.
-- `cmd/dbctl/config.go`: P6-7 gave `dbctl` only `ATLAS_AUDIT_VERIFY_KEYS`. `--check` reads that, through `audit.ParseVerifyKeys`. `--report` reads `ATLAS_AUDIT_SIGNING_KEY` and `ATLAS_AUDIT_SIGNING_KEY_ID` as well, with the parsers of `cmd/worker/config.go`; no other command asks for them. `ed25519.NewKeyFromSeed` makes the private key from the 32 bytes. Before anything is signed, the public half must be the one `ATLAS_AUDIT_VERIFY_KEYS` lists under that identifier, or the command ends with an error: a report nobody can check is worth nothing.
-- `verify_holds` runs in a transaction of its own (P4-1), so its findings are not in the report. The report covers postings, balances and journals. `dbctl verify --report` still runs it afterwards and exits with 1 if it finds something.
+- `internal/platform/pg`: `NewestMigration(ctx, db) (name, sha256 string, err error)` returns the last row of the migration ledger with its digest in hex. Its statement is `SELECT name, encode(sha256, 'hex') FROM atlas_platform.schema_migrations ORDER BY name DESC LIMIT 1`.
+- `cmd/worker/main.go`: after each tick of the verification loop, `reportDaily`. On branch A with `Reporter.ReportFull`: once a day the ledger is verified twice in a tick, and the second time is the report's. It has the role's 5 s for each statement like the first. On branch B only when the tick's `ended` is not zero, with a function that calls `ReportPass` for it. If a pass takes longer than a day, there is a report for each pass and not for each day. An error is logged and counted as `error`; the next tick tries again. The gauge `atlas.ledger.verify.last_report` is the Unix time of the newest report, read at start and after each one.
+- `cmd/worker/config.go` has the key since P6-7. `ledger.NewReporter` is built from it at start with the revision of `debug.ReadBuildInfo`, and an error ends the process.
+- `cmd/dbctl/main.go`, each as the worker's role, with the limit of P7-1:
+  - `dbctl verify --report PATH` calls `reportFull`, then `VerifyHolds` as `dbctl verify` does. The report goes into the chain of the database that was verified, and a copy with its signature to `PATH`.
+  - `dbctl reports verify` calls `checkReports`, prints how far the chain is good and the first break, and exits with 1 if there is one.
+  - `dbctl reports write -number N -out PATH` calls `copyReport`.
+  - `dbctl verify --check REPORT SIGNATURE` calls `checkFiles` and opens no database.
+  - `dbctl verify` without a flag is unchanged.
+- `cmd/dbctl/config.go`: P6-7 gave `dbctl` only `ATLAS_AUDIT_VERIFY_KEYS`. `--check` and `reports` read that. `--report` reads `ATLAS_AUDIT_SIGNING_KEY` and `ATLAS_AUDIT_SIGNING_KEY_ID` as well, with the parsers of `cmd/worker/config.go`; no other command asks for them.
+- `cmd/drill/reconcile.go`: the list of commands gains `{"reports", "verify"}` after `{"audit", "verify", "--all"}`. So drills 3 and 7 check the restored chain.
+- `internal/ledger/schema_test.go`: `TestSchemaConventions` lists eight triggers instead of six, and `sql.md` S-8 says "the ledger's eight immutability guards". `sql.md` §5, the row of `7238003`, ends with "or the day's report". `TestRolePrivileges` gains the grants.
+- `docs/runbooks/LEDGER_VARIANCE.md` gains a condition: `last_report` older than two days, or on branch B than two passes. And a section, *The chain of reports*, with `dbctl reports verify`, the sentences of "What this gives" and those of "After a restore" below.
 
 ```yaml
 # file: Taskfile.yml (added under tasks)
+  ledger:reports:
+    desc: Walk the chain of verification reports and name the first break.
+    deps: [build]
+    cmds:
+      - bin/dbctl reports verify
+
   ledger:report:
-    desc: Restore a small dataset into the drill server, verify it there, and write a signed report to tmp/report.
+    desc: Restore a small dataset into the drill server, verify it there, and write a copy of the signed report to tmp/report.
     cmds:
       - task: perf:data
         vars: { WALLETS: '200', POSTINGS: '20000' }
@@ -6277,11 +7652,14 @@ func checkFiles(w io.Writer, keys map[string]ed25519.PublicKey, report, signatur
 
   ledger:report:write:
     internal: true
+    env:
+      ATLAS_WORKER_DATABASE_URL: '{{.ATLAS_WORKER_DATABASE_URL | replace ":15432/" ":35432/"}}'
     cmds:
-      - ATLAS_WORKER_DATABASE_URL='{{.ATLAS_WORKER_DATABASE_URL | replace ":15432/" ":35432/"}}' bin/dbctl verify --report tmp/report/ledger-verification.json
+      - bin/dbctl verify --report tmp/report/ledger-verification.json
+      - bin/dbctl reports verify
 ```
 
-**The workflow.** `.github/workflows/scheduled.yml` gains one job, between `drill` and `fuzz`:
+**The workflow makes a copy for people outside.** It is a convenience: the record is the chain. `.github/workflows/scheduled.yml` gains one job, between `drill` and `fuzz`:
 
 ```yaml
   ledger-report:
@@ -6331,25 +7709,49 @@ go tool -modfile=tools/task/go.mod task build
 bin/dbctl verify --check ledger-verification.json ledger-verification.sig
 ```
 
-**What this gives and what it does not.** The attestation is made with GitHub's identity for the run and entered in a public log. It proves that these bytes came out of this workflow at this commit. The Ed25519 signature by itself proves only that the bytes were not changed after someone who held the key signed them, and the key in the repository is a development key that anyone can read: in this workflow it exercises the mechanism, and the attestation carries the proof. LED-034 asks for a report that is "stored immutably". **This is weaker.** The artifact is deleted after 90 days, and whoever administers the repository can delete it sooner. Its attestation stays, so a copy that somebody kept can still be checked, but GitHub does not keep the report. What would close the gap is an object store that holds each report under a retention lock which its own administrator cannot lift, written by an identity that can add and never delete. The local store has no such lock, and none is claimed (§2). And the report speaks of a synthetic dataset made minutes earlier, not of an institution's books.
+**What this gives and what it does not.** The chain is evidence of tampering. It is not protection from it. A report that is changed, removed, put in another place or added later is named by `dbctl reports verify`, as long as the one who did it does not also hold the signing key. It stops nobody: a superuser of the database can delete every row, and the reports are then gone. PostgreSQL has no way to refuse its superuser, and no immutable store is claimed. Three more limits:
+
+- Whoever can delete the newest report *and* its audit entry before that day's manifest is sealed leaves a chain that is whole and one shorter. What shows it is the digest in the worker's log line `verification reported`, or a copy somebody kept.
+- The key in the repository is a development key that anyone can read. There a signature shows that the mechanism works and nothing about who signed. For the copy of the workflow the attestation carries the proof: it is made with GitHub's identity for the run, is entered in a public log, and proves that these bytes came out of this workflow at this commit. The artifact ends after 90 days; the attestation stays, and a copy that somebody kept can be checked against it.
+- The workflow's report speaks of a synthetic dataset made minutes earlier, not of an institution's books.
+
+**After a restore** the chain is whole and ends earlier. The reports of the lost interval are gone, and so are their audit entries, so `reports verify` finds nothing wrong with what is left. The next report takes the number the first lost one had and names the last one that was restored. Two different reports with one number then exist: the new one in the database, the old one in the log line and in any copy. That is how a restore shows, and it is no forgery. The operator compares the last digest `reports verify` prints with the newest `verification reported` in the log before the loss, and writes the difference into the record of the restore.
 
 **Tests first**
 
-39. `TestReportRoundTrips` — a report with two variances is signed, checked, and equal to what was signed; its bytes are canonical: `accounts` is the first member and there is no space outside a string.
-40. `TestAlteredReportIsRefused` — one flipped byte; one space added; the signature of another report; a key name that is not listed; a plain Ed25519 signature by the right key without the context; an audit manifest's signature: each is refused with its own message. `--report` with a signing key whose public half `ATLAS_AUDIT_VERIFY_KEYS` does not list under its identifier ends before a file is written.
-41. `TestReportCoversWhatItCounts` (`pgtest`) — while four goroutines post transfers, ten reports: in each, `postings` is twice `journals`, and there is no variance.
-42. `TestReportOfADamagedLedgerIsSignedAndFails` — a tampered balance: both files exist and check as genuine, the variance is in the report, and `--report` and `--check` both exit with 1.
-43. `TestCheckNeedsNoDatabase` — `--check` with every database variable unset succeeds.
+46. `TestReportRoundTrips` — a report with two variances is signed, checked, and equal to what was signed; its bytes are canonical: `accounts` is the first member and there is no space outside a string.
+47. `TestAlteredReportIsRefused` — one flipped byte; one space added; the signature of another report; a key name that is not listed; a plain Ed25519 signature by the right key without the context; an audit manifest's signature: each is refused. `NewReporter` with a seed whose public half `ATLAS_AUDIT_VERIFY_KEYS` does not list under its identifier is an error.
+48. `TestReportCoversWhatItCounts` (`pgtest`) — while four goroutines post transfers, ten full reports: in each, `postings` is twice `journals`, and there is no variance.
+49. `TestReportOfADamagedLedgerIsSignedAndFails` — a tampered balance: the report is in the chain, both files exist and check as genuine, the variance is in it, the account is frozen, and `--report` and `--check` both exit with 1.
+50. `TestCheckNeedsNoDatabase` — `--check` with every database variable unset succeeds.
+51. `TestEachBreakInTheChainIsNamed` — a chain of three reports, whole. Then one change at a time, as the owner with the triggers disabled, undone before the next:
+
+| Change | `Reports` | `Break` |
+|---|---|---|
+| none | 3 | empty |
+| report 2 removed | 1 | `it is missing: the next one is number 3` |
+| report 1 removed | 0 | `it is missing: the next one is number 2` |
+| report 3 removed | 2 | `the audit trail records 1 reports that are not in the chain` |
+| one byte of report 2's body changed, `sha256` computed anew | 1 | `the signature does not match the report` |
+| reports 2 and 3 exchange their numbers | 1 | `it does not name the digest of the report before it` |
+| the audit entry of report 2 removed | 1 | `no audit entry records its digest` |
+
+52. `TestOnlyTheWorkerAddsAReport` — as `atlas_api`: `INSERT`, `SELECT` and `append_report` are `42501`. As `atlas_worker`: `INSERT`, `UPDATE`, `DELETE` and `TRUNCATE` are `42501`. As the owner: `UPDATE`, `DELETE` and `TRUNCATE` are refused by the triggers. A row the worker's role adds with `append_report` and a signature of 64 zero bytes is stored, and `CheckReports` names it: `the signature does not match the report`.
+53. `TestAReportMustFollowTheLastOne` — `append_report` with number 5 after 3, with number 3 again, and with number 4 and another previous digest: `AL001` each time, and three rows. Two transactions that both add number 4: one commits, the other gets a unique violation.
+54. `TestTheDaysManifestCoversTheReport` — a report, then the day is sealed (P6-7) with a clock one day later. The report's row and its audit entry are both deleted as the owner: `CheckReports` finds the chain whole and one shorter, and `audit.VerifyDay` names the missing entry.
+55. `TestOneReportADay` (in `cmd/worker`) — with a clock at 23:59 UTC, two ticks: one report. At 00:01: a second. While another connection holds `7238003`: none, and no error.
+56. `TestAReportOfAPassSaysItIsInPieces` (branch B) — the ledger of P7-3's tests, one pass of nine pieces: `method` is `pieces`, there is no `run_id`, `pieces` has nine members with the walks and rows of test 24, `postings` is `"4006"`, `journals` is `"2003"`, and `basis` contains "there is no instant at which the whole ledger was checked". A pass that is still open is an error and no row.
+57. `TestARestoredChainGoesOnFromItsEnd` — three reports; the last two and their audit entries are deleted, as a restore would leave it; the chain is whole with `Reports` 1. The next report has number 2, names report 1, and its digest is not the one the lost number 2 had. This is a limit written down as a test.
 
 **Steps**
 
-1. `report.go`, tests 39 and 40. 2. `verify.go`, the flags, tests 41 to 43. 3. The tasks, run locally. 4. The workflow. Push the branch: the job is skipped there, and the pull request says so. After the merge, start the workflow once by hand (`gh workflow run scheduled.yml`) and check its artifact with the four commands above. Write the run's address in `STATUS.md`.
+1. The migration with tests 52 and 53. 2. `report.go` and `chain.go`, tests 46 to 48, 51, 54 and 57; on branch B `report_pass.go` with test 56. 3. The worker, test 55. 4. The commands, tests 49 and 50. 5. The tasks, run locally; drills 3 and 7 once more. 6. The workflow. Push the branch: the job is skipped there, and the pull request says so. After the merge, start the workflow once by hand (`gh workflow run scheduled.yml`) and check its artifact with the four commands above. Write the run's address in `STATUS.md`.
 
-**Accept** `task check`; `task test:db`; `task ledger:report`; after the merge, the commands above.
+**Accept** `task check`; `task test:db`; `task ledger:report`; `task drill:restore`; a worker that ran for one tick, then `task ledger:reports` says "reports 1 to 1 are good"; after the merge, the commands above.
 
-**Do not** put a private key into a repository secret for this, sign with a key made in the job, attest on a push or a pull request, or commit a report to the repository. Do not add amounts, owners or wallet identifiers to the report.
+**Do not** put a private key into a repository secret for this, sign with a key made in the job, attest on a push or a pull request, or commit a report to the repository. Do not add amounts, owners or wallet identifiers to the report. Do not repair a broken chain, renumber it or begin a new one: a break stays, and is explained in the record of the incident. Do not call the chain immutable, tamper-proof or a protection anywhere.
 
-**Commit** `ledger: a verification report that can be checked without the database`
+**Commit** `ledger: a chain of signed verification reports`
 
 ---
 
@@ -6359,7 +7761,7 @@ bin/dbctl verify --check ledger-verification.json ledger-verification.sig
 
 **Needs** P7-1 to P7-5.
 
-**Step 1 is a pull request of its own: the house-rule change** (`DECISIONS.md` 2.7). It is merged before anything else here is begun. `testing.md` §6 lists three purposes for which a test may read a repository file, and this slice needs a fourth: "to hold that every public claim in the README names a test or a task that exists (`TestEveryClaimNamesExistingEvidence`)". The reason, for that pull request: the README is what people outside read, nothing else fails when a named test is renamed, and the test compares names with declarations, not prose with prose. If that pull request is refused, this slice is done without the test and says so.
+**Step 1 is a pull request of its own: the house-rule change** (`DECISIONS.md` 2.7). It is merged before anything else here is begun. `testing.md` §6 lists three purposes for which a test may read a repository file, and this slice needs a fourth: "to hold that every public claim in the README names a test or a task that exists (`TestEveryClaimNamesExistingEvidence`)". The reason, for that pull request: the README is what people outside read, nothing else fails when a named test is renamed, and the test compares names with declarations, not prose with prose. The owner has approved it (`DECISIONS.md` 3.19, D-46).
 
 **Read first** PHASE-13; `docs/atlas-prd/06-governance/CLAIMS_LEDGER.csv`; `DECISIONS.md` 1.1 to 1.5; [TESTING-AND-CI](../TESTING-AND-CI.md) §12; `README.md`; the "Not in" table of every product document.
 
@@ -6385,16 +7787,18 @@ bin/dbctl verify --check ledger-verification.json ledger-verification.sig
 | A repeated request has one effect | `TestSameKeySentConcurrentlyCreatesOneTransfer`, `task drill:api-killed` | requests repeated with their key within 24 hours | <date> | a later repeat is a new request |
 | A worker that dies at any step leaves one payout and one journal | `TestAWorkerThatDiesAnywhereSendsOnce`, `task drill:worker-killed` | nine named points | <date> | a crash between two of the points is not simulated |
 | A payout with an unknown outcome is ended only by evidence | `TestATimeoutIsNotAFailure`, `TestInquiriesSlowDownAndNeverStop`, `task drill:worker-killed` | the simulator's behaviours | <date> | the provider is a simulator written for this project |
-| The database can be restored to a chosen instant and the books agree | `task db:drill`, `task drill:restore` | a base backup and the archived log on one machine | <date> | up to a minute of accepted commands can be lost, and a payout among them can be paid twice; backups are not encrypted |
+| The database can be restored to a chosen instant and the books agree | `task db:drill`, `task drill:restore` | a base backup and the archived log on one machine | <date> | up to a minute of accepted commands can be lost. Creating payouts is refused after a restore until two people have compared the lost interval with the provider's evidence. A client that sends a lost payout again after that is paid twice. Backups are not encrypted |
 | Transfers go on without Redis, and the limiter still refuses | `task drill:redis` | one API process | <date> | with several processes each has its own allowance |
 | When PostgreSQL restarts, no accepted transfer is lost | `task drill:postgres-restart` | 20 transfers a second, one kill | <date> | clients must repeat after a 503 |
 | Nobody learns that another organization's wallet or transfer exists | `TestOthersResourcesLookLikeMissingOnes` | every operation that takes an identifier | <date> | response times are not compared |
 | Every operation behaves as the published contract says | `TestRoutesMatchContract`, `TestEveryOperationAnswersItsHappyPath` | the OpenAPI document of this revision | <date> | |
 | Throughput and latency under a constant arrival rate | `task perf:mixed`, `task perf:transfers-disjoint` | numbers, machine and dataset in PERFORMANCE.md | <date> | generator, database and API share one machine |
-| A verification of the ledger can be checked without the database | `task ledger:report`, `TestAlteredReportIsRefused` | weekly, on a synthetic dataset | <date> | the artifact is kept for 90 days, not immutably; the copy in the repository's workflow is signed with a development key, and the attestation carries the proof |
+| The whole ledger is verified again and again without a person starting it | `TestAPassCoversEverythingOnce`, `TestAnInterruptedPassSkipsNothing`, `TestAVarianceBehindTheCursorIsFoundByTheNextPass` | in pieces, each on one snapshot; the size and duration of a pass in PERFORMANCE.md | <date> | there is no instant at which the whole ledger was checked; damage to a part already checked is found by the next pass |
+| Changing or removing a stored verification report shows | `TestEachBreakInTheChainIsNamed`, `TestTheDaysManifestCoversTheReport` | one signed report a day | <date> | this is evidence of tampering and not protection from it: a superuser can delete the reports; the newest one can be removed without a trace in the database until its day is sealed; a restore loses the reports of the lost interval |
+| A verification report can be checked without the database | `task ledger:report`, `TestAlteredReportIsRefused` | weekly, on a synthetic dataset | <date> | the copy in the repository's workflow is signed with a development key, and the attestation carries the proof; GitHub keeps it for 90 days |
 ```
 
-A limitation may not be empty; for the contract row write what the test does not compare. Add a row for each thing P4, P5 and P6 prove that a reader would ask about, with these tests: account numbers at rest (`TestABeneficiaryIsSavedSealed`, `TestAnAccountNumberNeverComesBack`), settlement lines that arrive twice (`TestADepositIsCreditedOnceHoweverOftenItArrives`), freezing (`TestFreezeRacesATransfer`, `TestTwoPeopleEndAFreeze`), reversal by two people (`TestReversalNeedsTwoPeopleAndRestoresBothBalances`), statements whose three formats agree (`TestTheThreeFormatsAgree`), audit records that cannot be altered unseen once their day is sealed (`TestEachKindOfTamperingIsFound`, `TestNobodyCanChangeAManifest`), and money that moved without its approval or its payout (`TestAReversalWithoutAnApprovalOpensACase`, `TestAHoldWithoutAPayoutOpensACase`). A claim whose evidence did not pass on the commit is removed, not softened.
+If P7-3 took branch A, the row about pieces reads "The whole ledger is verified every fifteen minutes", with `TestVerificationRunsOnEachTick` and `TestVerifyFindsEachKindOfTampering`, and its limitation is that a run which exceeds 5 s checks nothing. A limitation may not be empty; for the contract row write what the test does not compare. Add a row for each thing P4, P5 and P6 prove that a reader would ask about, with these tests: account numbers at rest (`TestABeneficiaryIsSavedSealed`, `TestAnAccountNumberNeverComesBack`), settlement lines that arrive twice (`TestADepositIsCreditedOnceHoweverOftenItArrives`), freezing (`TestFreezeRacesATransfer`, `TestTwoPeopleEndAFreeze`), reversal by two people (`TestReversalNeedsTwoPeopleAndRestoresBothBalances`), statements whose three formats agree (`TestTheThreeFormatsAgree`), audit records that cannot be altered unseen once their day is sealed (`TestEachKindOfTamperingIsFound`, `TestNobodyCanChangeAManifest`), and money that moved without its approval or its payout (`TestAReversalWithoutAnApprovalOpensACase`, `TestAHoldWithoutAPayoutOpensACase`). A claim whose evidence did not pass on the commit is removed, not softened.
 
 **What is not claimed**, as a list. The words of the PRD's forbidden list do not appear in it either: say what is missing, not which slogan is untrue.
 
@@ -6404,8 +7808,9 @@ A limitation may not be empty; for the contract row write what the test does not
 - No availability figure, and no service level. The PRD's targets are printed beside our measurements and promise nothing.
 - Performance numbers are of one developer machine that also ran the load generator.
 - Backups are not encrypted, not scheduled and not off the machine. Objects (settlement files and statements) are not in the database backup.
-- After a restore, a payout that was created and paid in the lost interval (up to a minute) is no longer in the database. If its client sends it again, it is paid a second time. Atlas cannot prevent that; the settlement file shows it afterwards.
-- A verification report is signed, attested and kept for 90 days. It is not stored immutably.
+- A restore can lose up to a minute of accepted commands. Creating payouts is refused after a restore until two people have compared the lost interval with the provider's evidence. A client that sends a lost payout again after that is paid twice.
+- The scheduled verification checks the ledger in pieces, each on a snapshot of its own. There is no instant at which the whole ledger was checked. Damage to a part that was already checked is found by the next pass. (Leave this line out if P7-3 took branch A.)
+- Verification reports are signed and chained in the database. That is evidence of tampering and not protection from it. They are not stored immutably.
 - Every "Not in" row of P1 to P7, one line each, grouped as: customers and KYC; merchants' payments; webhooks and callbacks; risk rules, limit tiers and velocity; reconciliation workflow; notifications and events; hosting.
 
 **The test**
@@ -6610,11 +8015,11 @@ Findings (SEV-008): an issue labelled `security` in the repository, or the priva
 
 **Tests first**
 
-44. `TestEveryClaimNamesExistingEvidence` — above. Before the README is written it fails with "README.md has no table headed". Prove that it bites: rename one named test on a scratch branch and paste the failure into the pull request.
+58. `TestEveryClaimNamesExistingEvidence` — above. Before the README is written it fails with "README.md has no table headed". Prove that it bites: rename one named test on a scratch branch and paste the failure into the pull request.
 
 **Steps**
 
-1. **The house-rule pull request**, alone, and merged. 2. Test 44, failing. 3. `SECURITY-COVERAGE.md`: for each row, open the test and read what it asserts before naming it. 4. The README. Run every named task once more on this commit and write that day into `Last verified`. 5. `PERFORMANCE.md`. 6. `DEMO.md`: follow it with a clock, on an empty stack, and correct it. 7. Ask someone who has not worked on the page, or a fresh agent session with only the clone, to run three of the claims from the README alone; fix what they could not find.
+1. **The house-rule pull request**, alone, and merged. 2. Test 58, failing. 3. `SECURITY-COVERAGE.md`: for each row, open the test and read what it asserts before naming it. 4. The README. Run every named task once more on this commit and write that day into `Last verified`. 5. `PERFORMANCE.md`. 6. `DEMO.md`: follow it with a clock, on an empty stack, and correct it. 7. Ask someone who has not worked on the page, or a fresh agent session with only the clone, to run three of the claims from the README alone; fix what they could not find.
 
 **Accept** `task check`; `task test:db`; `task e2e`; `task contracts`; every relative link in the four pages opens a file.
 
@@ -6632,8 +8037,10 @@ Findings (SEV-008): an issue labelled `security` in the repository, or the priva
 - **The diagnostics listener has no authentication.** It is on loopback, off by default, and refused outside `local` and `test`. A profile can hold fragments of memory, which on this stack are synthetic.
 - **The dataset is not a history anybody lived.** Its transfers have journals and no rows in `atlas_transfer`, amounts are small and regular, and nothing was ever reversed. The ledger's cost depends on the number and spread of postings, which is what it reproduces. A list of transfers over a long history is measured only by what the runs themselves create.
 - **A crash between two named points is not simulated.** The points are the boundaries of transactions and calls. If someone adds a step to a handler without a point, no drill covers it. The table in P7-4 is the list to compare with.
-- **An incremental verification trusts what an earlier one proved** (P7-3, branch B). A change below the watermark is invisible until the next full run. Nothing schedules that run: it is `dbctl verify`, started by a person once a week, and the gauge `atlas.ledger.verify.last_full_run` is the only thing that shows it was forgotten.
+- **A pass is not an instant** (P7-3, branch B). Its pieces see the ledger at different moments. Each account and each journal is proven, and zero-sum over all balances once at the end, but never all of it together. Damage behind the cursor waits for the next pass, and how long that is depends on the disk: `proven_since` is the number to look at, not the interval of the worker.
+- **PostgreSQL misjudges ranges of identifiers** (P7-3, branch B). It takes a narrow range of `uuid` for one row. `verify_piece` therefore forbids nested loops for itself. Whoever edits it runs it again at ten million postings: at 50,000 the wrong plan looks fast.
+- **The chain of reports is evidence and not protection** (P7-5). Whoever holds the signing key and owns the database can write it anew from the first report, audit entries and manifests included. The worker holds the key and can only append. Only a digest kept elsewhere, in the log or in a copy, contradicts such a chain.
 - **Shards make a position a sum** (P7-2, branch B). Anyone who reads `provider_payable` as one row, in a report or by hand, is wrong from that day. `git grep provider_payable` before the change, and read every result.
 - **The size estimate for a hundred million postings is a multiplication.** It was taken from a table two thousand times smaller. Watch the disk during the ten million and correct the figure before going on. Where 141 GB are not free the size is not run, and nothing is then known about it: neither that a verification of it ends nor how long it takes.
-- **A restore can lead to a second payment** (P7-4, drill 3): a payout that was created and paid in the lost interval is paid again when its client sends it again. The window is the unarchived log. Closing it needs a synchronous copy of the log on a second machine, which this project does not have and does not claim.
+- **A restore can still lead to a second payment** (P7-4, drills 3 and 7). Creating payouts is refused after a restore until two people have compared the lost interval with the provider's evidence. A client that sends a lost payout again after that is paid twice. The window is the unarchived log. Closing it needs a synchronous copy of the log on a second machine, which this project does not have and does not claim. And the pause begins with a command that a person runs: a restored system started without `recheck-payouts` pays at once.
 - **Names in the claim table are checked, results are not.** A task that CI does not run can rot while its name still exists. `Last verified` is the only sign of it, and a date older than the last change to what it covers is a claim to run again.

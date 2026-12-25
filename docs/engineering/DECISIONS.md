@@ -2,9 +2,9 @@
 
 What is settled about Atlas. This page outranks every other document in the repository (`AGENTS.md`, "Authority"). A work package that cannot be done without breaking a line here stops and says so.
 
-A decision changes in a pull request of its own that edits this page and gives the reason. There are no decision records beside it: the seventeen written before 2026-12-25 are reachable under the tag `archive/process-v1`, and what still binds from them is restated here.
+A decision changes in a pull request of its own that edits this page and gives the reason. There are no decision records beside it: the seventeen written before 2026-12-25 are in the history of `main` at revision `ab82bcb`, and what still binds from them is restated here.
 
-Lines marked **D-nn** are the owner's answers of 2026-12-25; D-25 to D-39 are the answers given that day for P4 to P7. The others are rules carried over from the earlier records. A sentence that begins **Chosen by the plan** settles something the owner's answer and the PRD both left open. It binds like the rest, and it is the owner's to change.
+Lines marked **D-nn** are the owner's answers of 2026-12-25; D-25 to D-39 are the answers given that day for P4 to P7, and D-40 to D-51 the answers to the questions those four plans raised. The others are rules carried over from the earlier records. A sentence that begins **Chosen by the plan** settles something the owner's answer and the PRD both left open. It binds like the rest, and it is the owner's to change.
 
 ## 1. What Atlas is
 
@@ -43,6 +43,9 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25; D-25 to D-39 are th
 15. **D-37** A case has the contract's five states. The PRD's assignment operation and append-only text notes are added to the contract first, in P6. Attachments and the PRD's four waiting states are not built.
 16. **D-38** A statement is produced as PDF, CSV and JSON, which agree on every total and identifier, is stored in object storage with its SHA-256, and is downloaded through an authorized, short-lived download operation added to the contract first, in P6.
 17. **D-39** P6 also builds: a signed manifest of each day's audit records, with a command that detects a record changed, removed, reordered or substituted; the operations screens; a case opened by itself for a payout whose outcome has stayed unknown past a set age, with an audited action that asks the provider again; and closing a wallet, through the PRD's closure operation, added to the contract first.
+18. **D-40** An organization is told when a beneficiary is saved: a notification record is written in the transaction that saves it, and delivered as an email-style message through a simulated mail sink. This brings a notification module, with that one kind of notice, into P4. Other notices come with their own decisions.
+19. **D-46** `testing.md` §6 gains a fourth purpose for a test that reads project files: every public claim in the README names a test or a task that exists. It is a house-rule change, in a pull request of its own (2.7).
+20. **D-49** Where the PRD and the contract differ in P5 and P6, these stand: a reconciliation run is created at the contract's path, `POST /v1/reconciliation-runs`; asking the provider again about a payout has the operation the plan added in P6-8; and a frozen wallet receives no credit, so money that arrives for it goes to suspense.
 
 ## 4. Architecture
 
@@ -69,6 +72,10 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25; D-25 to D-39 are th
 8. **D-33** A provider is booked through clearing accounts, as the PRD's ledger model has it. A payout the provider accepted credits what Atlas owes the provider; a deposit debits what the provider owes Atlas; the settlement journal moves both to the bank account. No money movement with a provider posts straight to the bank account.
 9. **D-26** A payout carries a flat fee chosen by the band its amount falls in, per currency, as the providers Atlas imitates charge it: no percentage and no rounding. The fee is quoted before sending, is paid by the sender on top of the amount, and is posted to a fee revenue account in the journal that takes the money. A payout that fails takes no fee. **Chosen by the plan:** NGN 10.00 up to 5,000.00, 25.00 up to 50,000.00 and 50.00 above; USD 0.50 for any amount. The schedule is reference data with a start time, so a new schedule never changes an old quote.
 10. No balance changes without a balanced journal or a hold. A provider timeout means the outcome is unknown until evidence ends it: an inquiry that returns a final answer, or a settlement file. Never a timer, never an operator's edit.
+11. **D-41** A wallet has a daily total for everything that leaves it, transfers and payouts together, and inside it a lower daily total for payouts, because money sent to a bank cannot be taken back. The cap on one payout stays. All are checked in the transaction that moves or reserves the money.
+12. **D-44** Once a full verification of the ledger cannot finish inside the worker's statement limit, the worker verifies the whole ledger in pieces, each inside that limit, so that a full pass completes every few days without a long transaction and without a person. `dbctl verify` remains for a full run on demand.
+13. **D-45** A signed verification report is kept by a chain in the database: each report's digest is in an append-only table, in the next report, and in the day's audit manifest, so that removing or changing one shows. This is evidence of tampering and not protection from it, and the write-up says so.
+14. **D-47** The payout fee bands the plan chose stand: NGN 10.00 up to 5,000.00, 25.00 up to 50,000.00, 50.00 above; USD 0.50.
 
 ## 6. Identity, sessions and authorization
 
@@ -123,6 +130,10 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25; D-25 to D-39 are th
 6. No card number is accepted, stored, logged or shown, real or test. A payment screen uses a token the simulator made. Fixtures, logs and screenshots use values nobody could take for real ones.
 7. **D-25** A beneficiary's bank account number is encrypted before it is stored, with AES-256-GCM from Go's standard library, and is shown only as a mask of its last four digits. The keys come from the process's configuration as a numbered set; each stored value names the key that sealed it, so an old value stays readable after a new key takes over, and re-sealing under the newest key is a tested command. The number never reaches a log, an error, an event or an audit record. Only the worker's submission to the provider reads it back.
 8. **D-27** A new beneficiary can be paid 24 hours after it was saved, and not before.
+9. **D-42** When a provider says it does not know a payout, Atlas sends it again under the same key only within 24 hours of the first send, the time a real provider promises to remember a key. After that it only asks, the payout stays unknown until an answer or a settlement file ends it, and a case opens.
+10. **D-43** After a database is restored, creating a payout is refused until the provider's settlement evidence for the lost interval has been imported and an operator, with a second person, lifts the pause. A line with no payout is an exception for a person. The write-up still states what was lost.
+11. **D-48** Registering a settlement file needs a fresh step-up. Each process has its own object-store key with only the rights it needs. A provider answer that contradicts a payout already ended opens a case of priority critical.
+12. **D-50** The object store of the local and test stacks is Garage, run unmodified as a service of its own. The owner approved these downloads for when their slices start: the image `docker.io/dxflrs/garage` v2.6.0, the AWS SDK for Go v2 modules the S3 client needs, `codeberg.org/go-pdf/fpdf` v0.12.0, and one openly licensed font.
 
 ## 10. Operations and release
 
@@ -135,6 +146,7 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25; D-25 to D-39 are th
 7. A release image is tagged with the full source revision and pushed once. It is scanned, then signed and attested, by digest, with GitHub's OIDC identity and no long-lived key. Verification checks the repository, the workflow and the issuer. An image that is not signed and attested is not a release, and a released digest is never rewritten.
 8. Nothing secret or personal reaches a log, an error, an event or browser storage. A PostgreSQL message never reaches a log or a client.
 9. An alert that pages someone has a receiver that is tested and a runbook. None exists yet, and none is claimed.
+10. **D-51** Atlas stays on PostgreSQL 18 until P7 is done. A move to 19 is a deliberate step afterwards, with the full run. Dependabot does not propose a new major version of PostgreSQL. The tag `archive/process-v1` was deleted; the earlier process documents are gone.
 
 ## 11. Not decided
 

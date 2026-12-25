@@ -59,7 +59,7 @@ The next work package is R2-1. See the [remediation plan](audit/PLAN-REMEDIATION
 
 ## History
 
-The process and evidence system that preceded this is under the tag `archive/process-v1`.
+The process and evidence system that preceded this was deleted; its files are in the history of `main` at revision `ab82bcb`.
 
 ## Log
 

@@ -2,9 +2,9 @@
 
 What happens after something went wrong, and what is left to show afterwards. A member of the workforce finds the wallet or the transfer, opens a case, stops a wallet at once, and asks for money to be put back; a second person decides. A customer disputes a transfer, closes a wallet, and downloads a statement in three formats that agree. Each day's audit records are signed. A payout without an outcome, and a ledger that disagrees with its owners, open a case by themselves. Nothing here edits a status or a balance: every change is a named command with its own permission, its own reason and its own audit entry.
 
-**Needs** [P3-1](P3-transfers.md), P3-3, P3-4; [P4-4](P4-payouts.md) and P4-6 (payouts, their outcomes, the inquiry loop); [P5-0](P5-settlement.md) (the object store), P5-3 and P5-4 (suspense, reconciliation exceptions); [R4-5](../remediation/R4.md) and R4-8 (approvals). Inside P6: P6-2 needs P6-0 for its purposes. P6-1 needs P6-2 for the type `case` of its search and for two helpers. P6-3 and P6-4 need P6-0, P6-1 and P6-2. P6-5 needs P6-0 and P6-4. P6-6 needs P6-2 for `subjects.go`, and P6-5 for one test. P6-7 needs P6-1. P6-8 needs P6-1, P6-2, P6-3 and P6-6. P6-9 needs all of them.
+**Needs** [P3-1](P3-transfers.md), P3-3, P3-4; [P4-4](P4-payouts.md) and P4-6 (payouts, their outcomes, the inquiry loop); [P5-0](P5-settlement.md) (the object store), P5-3 and P5-4 (suspense, reconciliation exceptions, which files cover an interval); [R4-5](../remediation/R4.md) and R4-8 (approvals). Inside P6: P6-2 needs P6-0 for its purposes. P6-1 needs P6-2 for the type `case` of its search and for two helpers. P6-3 and P6-4 need P6-0, P6-1 and P6-2. P6-5 needs P6-0 and P6-4. P6-6 needs P6-2 for `subjects.go`, and P6-5 for one test. P6-7 needs P6-1. P6-10 needs P6-0, P6-2 and P6-4. P6-8 needs P6-1, P6-2, P6-3, P6-6 and P6-10. P6-9 needs all of them.
 
-Ten slices, one pull request each. Build them in this order: P6-0, P6-2, P6-1, P6-4, P6-3, P6-5, P6-6, P6-7, P6-8, P6-9. The numbers follow the subject, not the order of work. Where two slices use one helper, the text says which of them adds it, and that is always the earlier one in this order.
+Eleven slices, one pull request each. Build them in this order: P6-0, P6-2, P6-1, P6-4, P6-10, P6-3, P6-5, P6-6, P6-7, P6-8, P6-9. The numbers follow the subject, not the order of work. Where two slices use one helper, the text says which of them adds it, and that is always the earlier one in this order.
 
 | Slice | Delivers | Operations |
 |---|---|---|
@@ -18,6 +18,7 @@ Ten slices, one pull request each. Build them in this order: P6-0, P6-2, P6-1, P
 | **P6-7** Audit manifests | a signed manifest of each day's audit records | `listAuditManifests`, `createAuditManifestVerification` |
 | **P6-8** Aged unknown payouts and integrity checks | a case that opens by itself for a payout without an outcome, a provider's answer that contradicts how a payout ended, a reversal nobody approved, a hold without its payout; ask the provider again | `createProviderQuery` |
 | **P6-9** Operations screens | the workforce views of all of it | none |
+| **P6-10** Lift a payout pause | after a restore, payouts start again when two people who have signed in agree and the provider's files are there | `getPayoutPause`; `createApproval` gains the action `payouts.resume` |
 
 ---
 
@@ -34,14 +35,16 @@ Ten slices, one pull request each. Build them in this order: P6-0, P6-2, P6-1, P
 | OPS-012 every action says whether it can be done, and why not | a code for each reason; the table of actions in P6-9 | P6-3 tests 4, 7; P6-4 test 8; P6-5 test 3; P6-9 tests 6 to 9 |
 | OPS-013, 014, 020 explicit, narrow commands and no status editor | freeze, ask to unfreeze, ask to reverse, ask the provider now; no operation takes a status except a case's transition | P6-3, P6-4; P6-8 tests 6 to 9 |
 | OPS-021 state, authorization, step-up, approval and idempotency rechecked | `Execute` checks all five in the transaction that makes the change | P6-0 tests 6, 7, 8, 9 |
-| OPS-022 actor, reason and case on every command | a reversal, an unfreeze and a provider query name an open case; a freeze names one or opens one | P6-3 test 4; P6-4 tests 2, 3; P6-8 test 8 |
-| OPS-023 maker and checker | `maker_checker_same_principal`; a `CHECK` constraint | P6-0 test 5 |
+| OPS-022 actor, reason and case on every command | a reversal, an unfreeze, the end of a pause and a provider query name an open case; a freeze names one or opens one | P6-3 test 4; P6-4 tests 2, 3; P6-8 test 8; P6-10 test 8 |
+| OPS-023 maker and checker | `maker_checker_same_principal`; a `CHECK` constraint | P6-0 test 5; P6-10 test 3 |
+| `DECISIONS.md` 9.10 (D-43) an operator and a second person end the pause after a restore, once the provider's evidence is imported | the approval `payouts.resume`; `settlement.Covers`; `lift_pause` | P6-10 tests 1, 3, 4, 5 |
 | CAS-001 one case for one source | `UNIQUE (case_type, source_key)` | P6-2 tests 9, 13; P6-3 test 2; P6-8 tests 3, 10, 11, 14 |
 | CAS-002 notes are append-only | no role may update or delete a note | P6-2 test 10 |
 | CAS-006 assignment and transitions are guarded | `If-Match` on every change of a case | P6-2 tests 5, 6 |
 | CAS-007 a resolution has a code | the transition to `resolved` needs `resolution_code`; a `CHECK` | P6-2 tests 3, 4 |
 | ITR-031, 032 reversal is a privileged, reasoned, approved compensation | P6-3; a reversal without an approval opens a case | P6-3 tests 3 to 9; P6-8 test 10 |
 | ITR-033 recipient cannot cover it | the approval ends `execution_failed`, the case stays open, nothing is forced | P6-3 tests 7, 10 |
+| LIM-003 a reversal gives the daily room back, once | `atlas_wallet.outgoing` leaves a reversed transfer out; nothing is counted up or down | P6-3 tests 12, 18 |
 | ITR-034 a dispute opens a case and moves nothing | `transfer.Dispute` calls no ledger function | P6-3 test 1 |
 | WAL-004 closing needs an empty wallet with nothing pending | `close_account` under the balance row's lock; open approvals | P6-5 tests 2, 3, 4 |
 | WAL-005 closed is final | no operation or function leads out of `closed` | P6-5 test 5 |
@@ -94,6 +97,7 @@ Ten slices, one pull request each. Build them in this order: P6-0, P6-2, P6-1, P
 | RPT-010 to RPT-019 finance reports; data rights, retention, account closure (DAT) | D-34; after P7, with KYC |
 | A pre-signed download address | never: see §2 |
 | A statement for the workforce, a schedule of statements, e-mail delivery | nobody has asked for them |
+| A notice about a freeze, a dispute, a reversal, a statement or a pause | Atlas sends one kind of notice, that a beneficiary was saved (P4-8, D-40). Another kind needs its own decision |
 | `GET /v1/operations/customers/{customer_id}/context`, `POST /v1/operations/pii-reveal-grants` | as OPS-003 and OPS-004 |
 | `GET /v1/operations/transfers/{transfer_id}` | search, the case and the audit trail answer it ([PLAN-PRODUCT](../PLAN-PRODUCT.md) §8, row 6) |
 | `POST /v1/wallets/{wallet_id}/restriction-requests`, the wallet states `restricted` and `closing` | D-29: a wallet is frozen or it is not; closing happens in one step |
@@ -104,7 +108,8 @@ PRD "tests most agents will skip":
 | Phase | Covered here | Elsewhere, or not covered and why |
 |---|---|---|
 | 04 | 7: P6-4 test 6. 8: P6-5 test 3. 11: P6-4 test 7. 13, second half: P6-8 test 11. 15: P6-4 test 4 | 1 to 6, 9, 12, 14 and the first half of 13: P4-1. 10: P2-1 test 13 |
-| 06 | 10: P6-3 test 10. 11: P6-3 test 8. 14: P6-1 test 4. 15: P6-3 test 11. 16: P6-3 test 2 | 1 to 7, 12, 13: P3. 8: no review. 9: no notifications |
+| 05 | 2 (a reversal gives the limit's room back exactly once): P6-3 tests 12, 18 | the rest: P3-1 and P4-4, or not built (D-36) |
+| 06 | 10: P6-3 test 10. 11: P6-3 test 8. 14: P6-1 test 4. 15: P6-3 test 11. 16: P6-3 test 2 | 1 to 7, 12, 13: P3. 8: no review. 9: no notice is sent about a transfer; the one kind there is, about a saved beneficiary, is delivered once (P4-8 test 4) |
 | 07 | 7, second half (a contradictory late answer opens an incident): P6-8 test 14 | the first half of 7: P4-6 test 18. The rest: P4, P5 |
 | 10 | 1: P6-1 tests 3, 4. 2: P6-1 test 5. 5: P6-2 test 6. 6: P6-2 test 11 (storage and API) and P6-9 test 5 (screen). 8: P6-0 test 7. 9: P6-0 tests 8, 9. 10: P6-8 test 5, the note a late outcome leaves on a resolved case. 11: P6-1 test 4, P6-4 test 1 and P6-9 test 14. 14: P6-4 test 9. 15: P6-2 test 12, without a queue metric, which belongs to OPS-033 | 3, 4: no reveal and no personal data. 7, 17: no attachments. 12: no export. 13: no break-glass. 16: no customer record. 18: no raw provider payload is stored (P4-6) |
 | 11 | 1, 2: P6-6 tests 1, 2. 3: P6-6 test 7. 4: P6-6 test 8. 5, 16: P6-6 test 9. 6, 8: P6-6 test 4. 7: P6-6 test 5. 9: P6-6 test 11. 10: P6-6 test 14. 11, 12: P6-6 test 6. 13: P6-6 tests 16, 17. 14: P6-6 test 15 (there is no filter to inject into: the columns are fixed and every value is a bound parameter). 15: P6-6 test 10, by a cap on lines. 17: P6-7 tests 5, 6, 7, 9. 18: P6-7 test 3. 19: P6-7 test 7. 20: R2-6. 21: P6-1 tests 4, 5 | 22 to 28: data rights and retention come after P7 |
@@ -133,11 +138,11 @@ PRD "tests most agents will skip":
 
 **Purposes.** A workforce operation reads `X-Atlas-Purpose` with `statedPurpose` before anything else. The tables below say which purposes each permission accepts. A customer's or merchant's operation has none.
 
-**Chosen by the plan: a reversal is asked for through its own operation, an unfreeze through `createApproval`.** The PRD names a path for the first (D-30). D-29 gives the second none, and calls it a typed approval target, which is what `createApproval` is for.
+**Chosen by the plan: a reversal is asked for through its own operation, an unfreeze and the end of a pause through `createApproval`.** The PRD names a path for the first (D-30). D-29 gives the second none, and calls it a typed approval target, which is what `createApproval` is for. D-43 asks for the third and names no path either.
 
 **Chosen by the plan: a platform approval has a response schema of its own, `OperationsApproval`.** `Approval` cannot carry it. Its `organization_id` is required and not nullable, and its `payload` is the membership payload. Each way of widening it was tried with the pinned tool (oasdiff 1.46.0, with `tools/oasdiff/levels.txt`, on 2026-12-25). A new member such as `scope` passes. Making `organization_id` nullable or optional and turning `payload` into a `oneOf` are errors that stop the build, and without them the shape cannot hold a platform approval. Wrapping the whole response body in a `oneOf` that keeps `Approval` as one alternative is a warning, which is what it should say, but only while `Approval` is the same down to its last enumeration. P6-0 therefore cuts `Approval.purpose` loose from the shared `Purpose` in the same change. So `Approval` does not change, a merchant's client sees what it always saw, and a workforce client reads the other shape. A list needs the same treatment for the whole page, and the platform page carries `scope: platform`, so that an empty page matches one alternative and not both.
 
-**Chosen by the plan: `OperationsApproval` gets its final shape at once.** A later alternative in a response `oneOf` is again an error, and a payload that is one object cannot become a `oneOf`. The payload is therefore one flat object for both actions, with the members that only a reversal has marked as such, and `action_type` lists both actions from P6-0 on. A new action later is a new value of an enumeration and perhaps a new member, and the check allows both, inside an alternative too (tried).
+**Chosen by the plan: `OperationsApproval` gets its final shape at once.** A later alternative in a response `oneOf` is again an error, and a payload that is one object cannot become a `oneOf`. The payload is therefore one flat object for both actions, with the members that only a reversal has marked as such, and `action_type` lists both actions from P6-0 on. A new action later is a new value of an enumeration and perhaps a new member, and the check allows both, inside an alternative too (tried). P6-10 adds the third action in that way.
 
 **Chosen by the plan: the four permissions of a platform approval are separate from the four of an organization's.** A permission has one rule, and the rules differ in kind, purpose and scope. `platform_administrator` holds `approvals.decide` today, which no operation lets it use. It does not get `approvals.decide_financial`: the PRD forbids an administrator to change a customer's money.
 
@@ -154,6 +159,8 @@ PRD "tests most agents will skip":
 | `transfer.reversal.request` | `operations` | purpose `financial_correction`; step-up `transfer.reversal.request` |
 | `wallet.unfreeze.request` | `operations`, `risk_analyst` | purpose `operations_investigation`; step-up `wallet.unfreeze.request` |
 | `wallet.freeze` | `operations`, `risk_analyst` | purpose `operations_investigation`; step-up `wallet.freeze` |
+| `payouts.pause.read` | `operations`, `risk_analyst`, `finance_operator`, `security_auditor` (as `approvals.read_financial`) | any purpose |
+| `payouts.resume.request` | `operations`, `finance_operator` | purpose `operations_investigation`; step-up `payouts.resume.request` |
 | `operations.search` | `support`, `operations`, `risk_analyst`, `finance_operator` | purpose `operations_investigation` or `financial_correction` |
 | `audit.events.read` (exists) | no change: `security_auditor`, `platform_administrator` | purpose `security_review` or `operations_investigation` |
 | `cases.read`, `cases.create`, `cases.note` | `support`, `operations`, `risk_analyst`, `finance_operator`; `cases.read` also `security_auditor` | purpose `operations_investigation` or `financial_correction`; `cases.read` also `security_review` |
@@ -180,7 +187,11 @@ These permissions are not the workforce's: `transfer.dispute` (`customer_self`, 
 
 **Chosen by the plan: a wallet's `version` counts changes of the wallet, not of its balance.** `Wallet.version` is the token the PRD's Phase 04 test 11 is about. `balances.version` moves with every posting: a busy wallet could never be unfrozen under it. `status` stays the ledger account's and is not stored twice (P2).
 
-**Chosen by the plan: a reversed transfer still counts towards the daily limit.** The limit is on what was sent. If a reversal gave the room back, a stolen session and a helpful operator could together send more than the limit in a day.
+**A reversed transfer no longer counts towards the wallet's daily total.** The PRD asks for it: the room comes back, exactly once, whatever is repeated (`PHASE-05`, second test of "tests most agents will skip"). The total of D-41 is read from the view `atlas_wallet.outgoing` each time, and from P6-3 on the view leaves a reversed transfer out. Nothing is counted up or down, so there is nothing that a repeated reversal could give back twice. The money is back in the wallet, and two people have agreed to that.
+
+**Chosen by the plan: who may ask for the end of a pause (P6-10).** `operations`, because the PRD's role table lets it "initiate safe resolution requests" and it runs the restore. `finance_operator`, because settlement and reconciliation are its work, and it is who has read the exceptions. `risk_analyst` does not ask: the table gives it no part in settlement, and it is the second person. The decision needs `approvals.decide_financial`, so another finance operator or a risk analyst makes it.
+
+**Chosen by the plan: the pause is shown by an operation of its own,** `GET /v1/operations/payout-pause`. The PRD's Phase 10 and `openapi.planned.yaml` have no operation that shows the state of payouts or of the platform. Whoever asks for the end of a pause needs its identifier and its version, and whoever decides needs to know whether the files are complete. It names no customer and no payment, so it writes no audit entry when it is answered, as the reads of P5 do not.
 
 **Chosen by the plan: a dispute has no time limit in P6.** The PRD names none. One dispute for each transfer and organization, for ever.
 
@@ -196,7 +207,7 @@ These permissions are not the workforce's: `transfer.dispute` (`customer_self`, 
 
 **Chosen by the plan: the path of the provider query,** `POST /v1/operations/external-transfers/{transfer_id}/provider-queries`. The PRD asks for the action (OPS-013, phase 07) and names no path. This follows its other operations on a transfer.
 
-**Chosen by the plan: the age of an aged payout is 30 minutes** (`ATLAS_PAYOUT_UNKNOWN_CASE_AFTER`, at least 5 minutes). It is counted from submission. In that time the inquiry loop has asked about ten times.
+**Chosen by the plan: the age of an aged payout is 30 minutes** (`ATLAS_PAYOUT_UNKNOWN_CASE_AFTER`, at least 5 minutes). It is counted from submission. In that time the inquiry loop has asked about ten times. It is also early enough: Atlas may send a payout again for 24 hours after it was first sent, and only when the provider says it has nothing of it (D-42). A person who finds the case after half an hour has 23½ hours in which that can still help. After those only an answer or a settlement file ends the payout, and P6-8 counts such payouts apart.
 
 **Chosen by the plan: an answer 429 is kept under its key for a minute and not for a day.** `attempt` stores every refusal for 24 hours. The two refusals that say "wait" and are found inside a command would then be repeated all day to a client that did wait. P6-6 changes this once, for both.
 
@@ -216,6 +227,9 @@ These permissions are not the workforce's: `transfer.dispute` (`customer_self`, 
 - *The first two integrity checks of P6-8,* on the same ledger with P6-3's change and stand-ins for the approvals, the payouts and the cases. Their migrations applied, their Go was compiled and run as `atlas_worker`, and it found one planted reversal and one planted hold among correct ones, once each in five passes. Over 100,000 transfers with 100 reversals and 100,000 holds with 100 active, each query used the index named there and took less than 2 ms. Nothing ran beside them at the same time.
 - *On review, the same day.* The migration of P6-6 as it stands applied, and its Go ran against it: money that came and left with its times inverted made a correct statement; a second run in another time zone made the same JSON; the files of a statement that failed half-way were removed an hour later. The query of contradicting answers and `transfer.ByJournal` returned what they should and nothing else, the first by its index over 200,000 attempts. The public key and the leaf's digest in P6-7 were computed again. The contract changes named above were put to oasdiff one by one.
 - *After P4's holds and grants changed, the same day.* `atlas_payout.request_inquiry` of P6-8 ran on PostgreSQL 18.7 against a stand-in for `payouts` with P4-6's `payouts_open_check` and the API's three columns. The migration's statements ran as `atlas_migration`, a role without the right to create roles, and the function belonged to `atlas_payout_owner`, which could not write `status` and could create nothing in the schema afterwards. It brought the inquiry of a `submitted` and of an `outcome_unknown` payout forward and left an earlier one where it was. For `funds_reserved`, `completed`, a payout that does not exist and a time that is `NULL` it answered false and changed nothing. As `atlas_api`, an `UPDATE` of `next_inquiry_at` or of `last_query_at` failed with `42501`; as `atlas_worker` the function did. With `UPDATE` on those two columns, which this slice gave the API before, one statement as `atlas_api` made a `submitted` payout `cancelled`. `AskAgain`, `PayoutHoldRef` and `orphanHolds` were changed after the runs above.
+- *After D-41 to D-43, the same day,* on PostgreSQL 18.7 with stand-ins for `transfers`, `payouts` and `approvals`, and with P4-6's `pauses` as it is declared there.
+  - P6-3: the replaced view keeps `security_invoker`. A wallet's sum over 10,000 transfers and 10,000 payouts was two index-only scans without a visit to either table. With `1500000000` sent, a reversal of `500000000` called twice and fourteen transfers of `100000000`, from fifteen connections that queued on one stand-in balance row, ten transfers passed, four were refused and the total was `2000000000`.
+  - P6-10: both migrations applied as `atlas_migration` over rows that P4-6 could have written, one of them lifted by the command. As `atlas_api` every direct write to `pauses` was `42501`. `lift_pause` answered false for another version, an unknown pause and a `NULL`; one person twice was `23514` and an unknown approval `23503`; of eight calls at once one lifted the pause. `atlas_payout_owner` held the seven column rights the migration names and could create nothing. The worker could widen a pause and neither end it nor call the function. The Go of P6-10 was compiled, with stand-ins for the authorizer, the approvals and the cases, and was not run. Its contract was not put to oasdiff.
 - *Not tried:* the freeze that ends an agreed unfreeze (P6-4), the keys of the object store (P6-6), `writeFindings` as P6-2 changes it, the finders of P6-1 and the check that P6-7 adds to `verify-restore.sh`, all written when this document was joined; the handlers of the edge, `payout.Notes` against P4's tables (its column names were compared with P4-2 and P4-4 by reading), `dbctl audit verify`, the real object store and its second bucket, the web code, the journeys, and the restore drill.
 
 In the Go of P6-6 to P6-8, import blocks are left out. Two are not obvious: `period.go` has `_ "time/tzdata"`, and `pdf.go` has `_ "embed"` and `codeberg.org/go-pdf/fpdf`.
@@ -232,7 +246,7 @@ In the Go of P6-6 to P6-8, import blocks are left out. Two are not obvious: `per
 
 **Contract first** No operation is added. In `openapi.yaml`:
 
-- `Purpose` gains `operations_investigation` and `financial_correction`. `Approval.purpose` must not gain them with it: it refers to `Purpose` today, and from here on to a new schema, `OrganizationApprovalPurpose`, which lists the values `Purpose` had before this change. That is true (an organization's approval never states the new ones), and it is what lets the check see that `Approval` is unchanged. Without it each wrapped response below is an error. `StepUpChallengeRequest.action` does not change here; P6-3 and P6-4 add theirs.
+- `Purpose` gains `operations_investigation` and `financial_correction`. `Approval.purpose` must not gain them with it: it refers to `Purpose` today, and from here on to a new schema, `OrganizationApprovalPurpose`, which lists the values `Purpose` had before this change. That is true (an organization's approval never states the new ones), and it is what lets the check see that `Approval` is unchanged. Without it each wrapped response below is an error. `StepUpChallengeRequest.action` does not change here; P6-3, P6-4 and P6-10 add theirs.
 - `listApprovals` and `getApproval` gain `$ref: '#/components/parameters/XAtlasPurpose'`. It is optional, so no caller breaks.
 - The `200` of `getApproval`, `decideApproval`, `executeApproval` and `cancelApproval` becomes:
 
@@ -2110,6 +2124,8 @@ Chosen by the plan, within the five states of D-37. Every row needs a reason; no
             - reconciliation_run
             - reconciliation_exception
             - case
+            - payout_pause
+            - notice_delivery
         id: {$ref: '#/components/schemas/OpaqueId'}
 ```
 
@@ -2815,6 +2831,7 @@ var subjectPrefix = map[string]string{
 	"settlement_line":          "stl", // settlement keeps the type of a line's identifier to itself
 	"reconciliation_run":       prefixOf[settlement.RunID](),
 	"reconciliation_exception": prefixOf[settlement.ExceptionID](), "case": prefixOf[cases.ID](),
+	"payout_pause": prefixOf[payout.PauseID](), "notice_delivery": prefixOf[notification.DeliveryID](),
 }
 
 // contractType is the contract's word for an object the audit trail stores
@@ -2847,7 +2864,7 @@ func subject(kind string, raw [16]byte) (subjectBody, error) {
 }
 ```
 
-An audit entry about a payout is stored with the type `payout` (P4-4), and the contract calls the same object an `external_transfer`. A case stores the contract's word, because a person sends it. P6-6 adds `statement` to the map and P6-7 `audit_manifest`.
+An audit entry about a payout is stored with the type `payout` (P4-4), and the contract calls the same object an `external_transfer`. A case stores the contract's word, because a person sends it. A pause after a restore (P4-6) and one notice to one person (P4-8) are audited under the types `payout_pause` and `notice_delivery`; saving the beneficiary a notice is about is audited under `beneficiary`. P6-6 adds `statement` to the map and P6-7 `audit_manifest`.
 
 `errors.go`, one line each, none retryable: `cases.ErrVersionMismatch` → 412 `PRECONDITION_FAILED`; `cases.ErrStateConflict` → 409 `CASE_STATE_CONFLICT`; `cases.ErrAssignee` → 422 `VALIDATION_FAILED` and `cases.ErrResolution` → 422 `VALIDATION_FAILED`. For the last two the handler adds the field (`assignee`, `resolution_code`) with `errors.Join(invalidField(…), err)`, as `createTransfer` does.
 
@@ -3156,6 +3173,7 @@ The reference is the case's identifier. It opens nothing: every case operation r
 |---|---|
 | `db/migrations/NNNN_ledger_reversal_api.sql` | below |
 | `db/migrations/NNNN_transfer_reversal.sql`, `NNNN_transfer_reversal_validate.sql`, `NNNN_transfer_reversal_key.sql` | below |
+| `db/migrations/NNNN_transfer_outgoing_idx.sql`, `NNNN_transfer_outgoing_idx_drop.sql` | below: the index of the wallet's daily total |
 | `db/migrations/NNNN_identity_dispute_permission.sql` | `transfer.dispute` for `customer_self`, `merchant_viewer`, `merchant_operator`, `merchant_admin` |
 | `internal/transfer/dispute.go`, `reversal.go` | below |
 | `cmd/api/internal/server/disputes.go` | two handlers |
@@ -3244,6 +3262,19 @@ ALTER TABLE atlas_transfer.transfers
 
 -- These two columns and no other. The grant also lets the API lock a row.
 GRANT UPDATE (reversal_journal_id, reversed_at) ON atlas_transfer.transfers TO atlas_api;
+
+-- What leaves a wallet: a transfer that stands (P3-1), and a payout from the
+-- moment its money is reserved until it failed or was cancelled (P4-4). A
+-- reversed transfer has come back, and its room with it. The option is repeated
+-- because a replaced view keeps none of its old ones.
+CREATE OR REPLACE VIEW atlas_wallet.outgoing WITH (security_invoker = true) AS
+SELECT source_wallet_id AS wallet_id, amount_minor, created_at
+FROM atlas_transfer.transfers
+WHERE reversal_journal_id IS NULL
+UNION ALL
+SELECT source_wallet_id, amount_minor, created_at
+FROM atlas_payout.payouts
+WHERE status NOT IN ('failed', 'cancelled');
 ```
 
 ```sql
@@ -3258,6 +3289,24 @@ ALTER TABLE atlas_transfer.transfers VALIDATE CONSTRAINT transfers_reversal_jour
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS transfers_reversal_journal_id_key
     ON atlas_transfer.transfers (reversal_journal_id);
 ```
+
+```sql
+-- atlas:no-transaction
+-- file: db/migrations/NNNN_transfer_outgoing_idx.sql
+-- What a wallet has sent since a moment and what of it came back, answered from
+-- the index alone.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS transfers_source_wallet_id_created_at_reversal_journal_id_idx
+    ON atlas_transfer.transfers (source_wallet_id, created_at) INCLUDE (amount_minor, reversal_journal_id);
+```
+
+```sql
+-- atlas:no-transaction
+-- file: db/migrations/NNNN_transfer_outgoing_idx_drop.sql
+-- The one before serves everything this one served.
+DROP INDEX CONCURRENTLY IF EXISTS atlas_transfer.transfers_source_wallet_id_created_at_idx;
+```
+
+**The daily total.** The view's second half is P4-4's, unchanged, and nothing in `internal/wallet`, `internal/transfer` or `internal/payout` changes for it. Without the new index each transfer in the total would be looked up in the table to see whether it was reversed. The new index also serves the foreign key on `source_wallet_id` (S-6), so the old one goes: a second index that differs in one column would be written with every transfer for nothing. S-11 forbids a `DROP` that takes something from the release that is still running. An index is not such a thing: that release gets the same answers without it. **The race with the limit stays closed.** `Reverse` marks the transfer after the ledger has locked the balances of both wallets, and a transfer or a payout reads the total after the ledger has locked its wallet's (P3-1). So one of the two waits for the other, and each total sees a reversal whole or not at all.
 
 The unique index also serves the foreign key. A transfer has no status column: `reversed` is read from these two columns, `reversal_pending` from the open approvals, and there is no third place that could disagree.
 
@@ -3567,6 +3616,7 @@ In `cmd/api/internal/server`: `apply` gains `case approval.TransferReverse: retu
 - `errors.go`: `transfer.ErrAlreadyReversed` → 409 `TRANSFER_STATE_CONFLICT`; `transfer.ErrCase` → 422 `VALIDATION_FAILED`, with `invalidField("case_id")` joined by the handler. None is retryable.
 - `internal/layout_test.go`: `transfer: {identity, ledger, wallet, approval, cases}`.
 - P1-2 test 8, second half: `TestTheAPIRoleCannotReverse` becomes `TestTheAPIRoleReversesTransfersOnly`, below.
+- P4-4 test 26, `TestTheOutgoingViewListsPayoutsToo`: it gains a reversed transfer, which the view leaves out, and the name of the first index becomes `transfers_source_wallet_id_created_at_reversal_journal_id_idx`. Any test of P3-1 that names the old index changes in the same way.
 - `db/db_test.go` `TestRolePrivileges`: `EXECUTE` on `reverse_journal` for `atlas_api` too; `UPDATE` on two columns of `transfers` for `atlas_api`; still no `DELETE`.
 - P3-1's comment on `toTransferResponse` and its **Do not** about a version: a transfer still has no version *column*.
 
@@ -3585,7 +3635,7 @@ In `cmd/api/internal/server`: `apply` gains `case approval.TransferReverse: retu
 9. `TestTheAPIRoleReversesTransfersOnly` (`internal/ledger`) — as `atlas_api`: a transfer is reversed; a deposit, a payout and a reversal are each `42501`; as `atlas_worker` a deposit is reversed as before.
 10. `TestReversalRacesTheRecipientsNextTransfer` — B holds exactly `250000`; the reversal and a transfer of `200000` from B to C at a barrier, 100 rounds. Exactly one succeeds, B is never below zero, and the loser's answer is its documented one. With `500000` both succeed. PRD phase 06 test 10.
 11. `TestRandomTransfersAndReversalsMatchModelProperty` (`rapid`) — P3-1 test 16 with one more action, the reversal of a random earlier transfer: each result and every balance equal the model's; `ledger.Verify` reports nothing. PRD phase 06 test 15.
-12. `TestAReversedTransferStillCountsTowardsTheDailyLimit` — four of `500000000` are sent and one is reversed: a fifth in the same day is `ErrLimitExceeded`.
+12. `TestAReversalFreesTheDailyRoomOnce` — four transfers of `500000000` are sent: one of `1` is `ErrLimitExceeded`. A reversal of the first is asked for and approved: still `ErrLimitExceeded`. It is executed: a fifth of `500000000` goes through, and one of `1` after it is `ErrLimitExceeded`. Then what must free nothing more: the execution under the same key and from eight goroutines, a second request for the same transfer (`ErrAlreadyReversed`), and the restored approval of test 8. After each, one of `1` is `ErrLimitExceeded` and the view's sum for the wallet is `2000000000`. A reversal that ended `execution_failed` frees nothing. A transfer sent 25 hours ago and reversed now frees nothing either: it no longer counted.
 
 `cmd/api/internal/server`:
 
@@ -3594,13 +3644,14 @@ In `cmd/api/internal/server`: `apply` gains `case approval.TransferReverse: retu
 15. `TestDisputeRequestsAreChecked` — an unknown category (`/reason_category`), an empty and a 1,001-character description (`/description`).
 16. The conformance suite gains both operations, the four `409`s with their codes, and the case of `TestOthersResourcesLookLikeMissingOnes`.
 17. `TestTheReceiverFindsTheTransferAndDisputesIt` — A sent B `250000`. B reads `GET /v1/wallets/{id}/transactions`: the entry of type `transfer` has the `transfer_id` that A was given. B disputes that identifier: 201. After the reversal both histories have a line `reversal` with the same `transfer_id`. A deposit, and the reversal of a deposit, have no such member. `transfer.ByJournal` for B's wallet and the journal of a transfer between A and C returns nothing.
+18. `TestAReversalRacesTheDailyLimit` (here because it needs payouts too, as P4-4 tests 24 and 25 do) — `1500000000` has left the wallet in three transfers, and one of them has an approved reversal. Its execution, eight transfers and six payouts of `100000000` start together, 20 rounds. At least five of the fourteen get through and at most ten, depending on when the reversal came; each of the others is its module's `ErrLimitExceeded`; the view's sum is not above `2000000000`. Then the rest are sent again one after the other: ten have got through in all, the next is refused, and the sum is `2000000000`. A transaction that ends in `55P03` has decided nothing and is run again, as in P4-4 test 25.
 
 **Steps**
 
 1. Contract, permissions.
-2. The ledger migration and test 9; then the transfer migrations.
+2. The ledger migration and test 9; then the transfer migrations and P4-4 test 26.
 3. `Dispute`, tests 1 and 2. `RequestReversal`, `Reversible`, `Reverse`, tests 3 to 12.
-4. The edge, tests 13 to 17.
+4. The edge, tests 13 to 18.
 5. `task test:db:repeat PKG=./internal/transfer RUN='TestTwoReversalRequestsAtOnce|TestReversalRacesTheRecipientsNextTransfer' COUNT=20`.
 
 **Accept** `task check`; `task test:db`; the repeat of step 5; `task db:drill`.
@@ -7901,7 +7952,7 @@ func verifyAudit(ctx context.Context, db pg.DB, keys audit.VerifyKeys, day strin
 - `cmd/worker/main.go`: a loop that calls `sealAudit` once a minute.
 - `internal/identity/permissions.go`: `AuditManifestsRead`, `AuditManifestsVerify`: `{kinds: []Kind{KindWorkforce}, purposes: []string{PurposeSecurityReview}, scope: scopeAny}`.
 - `cmd/api/internal/server`: `verifyPolicy = ratelimit.Policy{Name: "audit_verification", Limit: 6, Window: time.Minute, Fallback: 2}`; two lines in `routes.go`, the second inside `a.perPrincipal(verifyPolicy, …)`; `operations.ErrDayTooLarge` → 422 `AUDIT_MANIFEST_TOO_LARGE`; `"audit_manifest": prefixOf[audit.ManifestID]()` in `subjects.go`.
-- `sql.md` §5, the table of advisory locks: `7238004`, `audit.Sealer.SealNext`, one worker seals at a time. It is the next free number: P4 and P5 take none.
+- `sql.md` §5, the table of advisory locks: `7238004`, `audit.Sealer.SealNext`, one worker seals at a time. P4-6 took `7238005` for the pause of payouts and left this number for it; P5 and the other slices of P6 take none, and P7 uses P3-4's `7238003`.
 - `db/recovery/verify-restore.sh`: the script runs inside the restored server's container, on a network that nothing outside can reach (P1-3), and `dbctl` is not there. So the drill checks only that both tables came back and belong together. This must answer `0`:
 
   ```sql
@@ -7997,7 +8048,7 @@ With a real database, sealing as `atlas_worker` and tampering as the superuser:
 
 **Goal** A payout whose outcome has stayed unknown for half an hour has a case, without anybody looking for it. The person who works on it can have the provider asked again at once, and the case says when the answer has come. Three things that leave the books in balance open a case in the same way: a reversal nobody approved, a hold without its payout, and a provider that says the opposite of how a payout ended.
 
-**Needs** P4-4 (`authorizedPayout`), P4-6 (the inquiry loop, `next_inquiry_at`, `submitted_at`), P6-1 (`external_transfer`), P6-2 (`OpenSystem`, `NoteSystem`, `Unsettled`, `Report`), P6-6 (the kept time of a 429, `payout.IDOf`); for the three checks P4-1 (holds), P4-6 (`atlas_payout.attempts` and its category `contradiction`), P5-4 (`payout.Positions`), P6-0 and P6-3 (approved reversals).
+**Needs** P4-4 (`authorizedPayout`), P4-6 (the inquiry loop, `next_inquiry_at`, `submitted_at`), P6-10 (the role `atlas_payout_owner`), P6-1 (`external_transfer`), P6-2 (`OpenSystem`, `NoteSystem`, `Unsettled`, `Report`), P6-6 (the kept time of a 429, `payout.IDOf`); for the three checks P4-1 (holds), P4-6 (`atlas_payout.attempts` and its category `contradiction`), P5-4 (`payout.Positions`), P6-0 and P6-3 (approved reversals).
 
 **Read first** `DECISIONS.md` 5.10, 9.4, 9.5; P4-6; `internal/cases/system.go`; `http.md` §5; `sql.md` §3.
 
@@ -8023,7 +8074,8 @@ With a real database, sealing as `atlas_worker` and tampering as the superuser:
         For the workforce, with `X-Atlas-Purpose` `operations_investigation`. The payout's next
         inquiry is brought forward to now; the answer, when it comes, is applied as any other. This
         does not decide the outcome. If the provider last said that it has nothing of this payout,
-        the next step is the one that was planned anyway: the same payout, sent under the same key.
+        and the payout was first sent less than 24 hours ago, the next step is the one that was
+        planned anyway: the same payout, sent under the same key. Later than that it is only asked.
         Once a minute for each payout, whoever asks: sooner is answered 429.
       parameters:
         - $ref: '#/components/parameters/XAtlasCSRFToken'
@@ -8090,7 +8142,7 @@ With a real database, sealing as `atlas_worker` and tampering as the superuser:
 | `cmd/api/internal/server/provider_queries.go` | below |
 | `db/migrations/NNNN_integrity_checks.sql`, `NNNN_approval_executed_idx.sql`, `NNNN_payout_contradiction_idx.sql` | the worker's grant and two indexes, below |
 | `internal/ledger/integrity.go`, `cmd/worker/integrity.go` | the three checks, below |
-| `docs/runbooks/UNKNOWN_PAYOUT.md` | what the case means; ask the provider again; compare with the next settlement file; never make a second payout in its place: the worker alone sends this one again, under its own key, for seven days and only after the provider said it has nothing of it (P4-6); when the case is about an answer that contradicts the end of the payout, get the provider's own record of the payment, and correct the books, if they are wrong, by what the settlement file brings (P5) and not by hand; when the outcome comes, read it and resolve the case |
+| `docs/runbooks/UNKNOWN_PAYOUT.md` | what the case means; ask the provider again; compare with the next settlement file; never make a second payout in its place: the worker alone sends this one again, under its own key, within 24 hours of the first time and only after the provider said it has nothing of it (P4-6, D-42); after those 24 hours nothing sends it, so find out from the provider what became of it, and expect the end from its answer or from a settlement file; when the case is about an answer that contradicts the end of the payout, get the provider's own record of the payment, and correct the books, if they are wrong, by what the settlement file brings (P5) and not by hand; when the outcome comes, read it and resolve the case |
 | `docs/runbooks/LEDGER_INTEGRITY.md` | the two incidents. *A reversal without an approval:* freeze both wallets (P6-4); treat the API's database password as known to somebody else and change it; read the audit trail and the API's log around the journal's time. *A hold without its payout:* money of a wallet is set aside and nothing will ever end it; find what removed or never wrote the payout. If the case says that the hold is committed, a request to pay it may have left: find out from the provider, by the payout's identifier, whether the money was paid, before anybody plans to give it back. For both: keep the database as it is and take a backup first; change nothing by hand; a correction is a migration that somebody writes and two people review |
 | tests | below |
 
@@ -8105,9 +8157,8 @@ ALTER TABLE atlas_payout.payouts
 
 GRANT UPDATE (case_opened_at, case_noted_at) ON atlas_payout.payouts TO atlas_worker;
 
--- What atlas_payout_owner may do: read what the function looks at, write what
--- it changes. The role itself is in db/roles.sql.
-GRANT USAGE ON SCHEMA atlas_payout TO atlas_payout_owner;
+-- What atlas_payout_owner may do here: read what the function looks at, write
+-- what it changes. The role and its USAGE on the schema are P6-10's.
 GRANT SELECT (payout_id, status, next_inquiry_at), UPDATE (next_inquiry_at, last_query_at)
     ON atlas_payout.payouts TO atlas_payout_owner;
 
@@ -8160,7 +8211,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS payouts_case_opened_at_idx
 
 The first index serves the watcher and the gauge, the second the notes. Both hold only what is unfinished.
 
-**The API gets a function and no column.** It may write `status` already, because the owner cancels through it (P4-4). What keeps it from cancelling a payout that was sent is `payouts_open_check` (P4-6): a payout without an outcome has a `next_inquiry_at`, one in any other status has none, and the API may not write that column. With `UPDATE` on it, one statement could call a sent payout `cancelled` or `funds_reserved`. So `request_inquiry` writes it instead, declared and owned as S-17 asks. Its owner, `atlas_payout_owner`, cannot log in and holds what the function uses and nothing else: with a mistake in the body it still could not write `status`. It is plain SQL, because PL/pgSQL is the ledger's (S-19). It is the one `SECURITY DEFINER` function outside the ledger. A later migration that replaces or drops it says `SET LOCAL ROLE atlas_payout_owner` first. The rule of one request a minute is not in it: that rule spares the provider and guards no money, and `AskAgain` keeps it under the payout's lock.
+**The API gets a function and no column.** It may write `status` already, because the owner cancels through it (P4-4). What keeps it from cancelling a payout that was sent is `payouts_open_check` (P4-6): a payout without an outcome has a `next_inquiry_at`, one in any other status has none, and the API may not write that column. With `UPDATE` on it, one statement could call a sent payout `cancelled` or `funds_reserved`. So `request_inquiry` writes it instead, declared and owned as S-17 asks. Its owner, `atlas_payout_owner`, cannot log in and holds what its two functions use and nothing else: with a mistake in the body it still could not write `status`. It is plain SQL, because PL/pgSQL is the ledger's (S-19). It is the second `SECURITY DEFINER` function outside the ledger, after `lift_pause` (P6-10). A later migration that replaces or drops it says `SET LOCAL ROLE atlas_payout_owner` first. The rule of one request a minute is not in it: that rule spares the provider and guards no money, and `AskAgain` keeps it under the payout's lock.
 
 The marks are on the payout, and not looked up in the cases, for two reasons. The payouts module does not read another module's tables. And a payout that has a case leaves the watcher's query at once: looking for "aged and without a case" across two schemas would read every aged payout every minute during an outage. `UNIQUE (case_type, source_key)` in the cases stays the authority on "one case".
 
@@ -8231,7 +8282,8 @@ func TakeAnswered(ctx context.Context, tx pgx.Tx, at time.Time) (ID, Status, boo
 // Ages counts the payouts without an outcome by how long ago they were
 // submitted.
 type Ages struct {
-	UnderFiveMinutes, UnderThirtyMinutes, UnderFourHours, Older int64
+	UnderFiveMinutes, UnderThirtyMinutes, UnderFourHours, UnderADay int64
+	Older                                                           int64 // no longer sent, only asked about (D-42)
 }
 
 const countAges = `
@@ -8240,14 +8292,16 @@ const countAges = `
 	                          AND submitted_at > $1::timestamptz - interval '30 minutes'),
 	       count(*) FILTER (WHERE submitted_at <= $1::timestamptz - interval '30 minutes'
 	                          AND submitted_at > $1::timestamptz - interval '4 hours'),
-	       count(*) FILTER (WHERE submitted_at <= $1::timestamptz - interval '4 hours')
+	       count(*) FILTER (WHERE submitted_at <= $1::timestamptz - interval '4 hours'
+	                          AND submitted_at > $1::timestamptz - interval '24 hours'),
+	       count(*) FILTER (WHERE submitted_at <= $1::timestamptz - interval '24 hours')
 	FROM atlas_payout.payouts
 	WHERE status IN ('submitted', 'outcome_unknown')`
 
 // Unresolved returns the ages of the payouts whose outcome is not known.
 func Unresolved(ctx context.Context, db pg.DB, at time.Time) (Ages, error) {
 	var a Ages
-	err := db.QueryRow(ctx, countAges, at).Scan(&a.UnderFiveMinutes, &a.UnderThirtyMinutes, &a.UnderFourHours, &a.Older)
+	err := db.QueryRow(ctx, countAges, at).Scan(&a.UnderFiveMinutes, &a.UnderThirtyMinutes, &a.UnderFourHours, &a.UnderADay, &a.Older)
 	if err != nil {
 		return Ages{}, fmt.Errorf("count unresolved payouts: %w", err)
 	}
@@ -8419,7 +8473,7 @@ func (a *API) createProviderQuery(w http.ResponseWriter, r *http.Request, actor 
 
 `about` is a function and not an import, because `payout` does not know cases (`internal/layout_test.go`). Whatever it returns goes through `allowed.Refuse`. That is right for `ErrSettled`, and it does no harm to a failure of the database: the refused error still matches the one inside it (R4-3), so `classify` answers 503 and `attempt` stores nothing. `TestADatabaseFailureInTheCaseIsNotARefusal` holds that.
 
-**A second inquiry does no harm.** If the loop is asking at the very moment somebody presses the button, the provider may be asked twice. It is a `GET`, and an outcome is applied once (P4-6). Where the loop's next step is to send the payout again, after `not_found` and within seven days, that is what comes sooner. It has the payout's own key, so the provider pays once.
+**A second inquiry does no harm.** If the loop is asking at the very moment somebody presses the button, the provider may be asked twice. It is a `GET`, and an outcome is applied once (P4-6). Where the loop's next step is to send the payout again, after `not_found` and within 24 hours of the first time (D-42), that is what comes sooner. It has the payout's own key, so the provider pays once.
 
 ### Three integrity checks
 
@@ -8780,15 +8834,15 @@ A finding that stays is found again every minute. `UNIQUE (case_type, source_key
 **Modify**
 
 - `cmd/worker/config.go`: `ATLAS_PAYOUT_UNKNOWN_CASE_AFTER`, a duration, default `30m`, minimum `5m`, read with the method that P3-4 added for `ATLAS_LEDGER_VERIFY_INTERVAL`. P3-4 does not name that method, and `env.Reader` of R2-4 has none for a duration: use the one that is in the code, and do not add a second. `deploy/local/dev.env`: `5m`.
-- `cmd/worker/main.go`: a loop that once a minute calls `watchPayouts` and then `checkIntegrity`, whether or not the first failed, and logs each error. An `Int64Gauge` `atlas.payout.unresolved` with `age` = `under_5m`, `5m_to_30m`, `30m_to_4h`, `over_4h`, recorded from `payout.Unresolved` on the same tick, and the two gauges and the counter of `integrityMetrics`. P4-6's three gauges stay as they are; the table below says which signal means what. `UNKNOWN_PAYOUT.md` names two conditions: `over_4h` above zero, and any increase of `atlas.payout.contradictions`. `LEDGER_INTEGRITY.md` names the other two: either gauge above zero.
-- `docs/runbooks/PAYOUTS.md` (P4-6): "nobody may end one by hand before P6" becomes "nobody may end one by hand", with a link to `UNKNOWN_PAYOUT.md`. Of its four conditions two go, because a case and `UNKNOWN_PAYOUT.md` now stand for them: `atlas.payout.unknown.oldest_age` above 3,600, and any attempt with `contradiction`. `atlas.payout.overdue` and `atlas.payout.unsealable` above zero stay. The part about a restore gains a sentence: `dbctl recheck-payouts` counts a payout as sent when it was created, so one that is older than the limit has a case at the worker's first tick, unless its outcome came first.
+- `cmd/worker/main.go`: a loop that once a minute calls `watchPayouts` and then `checkIntegrity`, whether or not the first failed, and logs each error. An `Int64Gauge` `atlas.payout.unresolved` with `age` = `under_5m`, `5m_to_30m`, `30m_to_4h`, `4h_to_24h`, `over_24h`, recorded from `payout.Unresolved` on the same tick, and the two gauges and the counter of `integrityMetrics`. P4-6's three gauges stay as they are; the table below says which signal means what. `UNKNOWN_PAYOUT.md` names three conditions: `4h_to_24h` above zero, `over_24h` above zero, and any increase of `atlas.payout.contradictions`. It says what the first two ask for. In `4h_to_24h` the provider has been asked some thirty times: find out what is wrong there while Atlas may still send the payout again. In `over_24h` Atlas does not send it any more: get the provider's record of the payment. `LEDGER_INTEGRITY.md` names the other two: either gauge above zero.
+- `docs/runbooks/PAYOUTS.md` (P4-6): "nobody may end one by hand before P6" becomes "nobody may end one by hand", with a link to `UNKNOWN_PAYOUT.md`. Of its five conditions two go, because a case and `UNKNOWN_PAYOUT.md` now stand for them: `atlas.payout.unknown.oldest_age` above 3,600, and any attempt with `contradiction`. Three stay: `atlas.payout.overdue` above zero, `atlas.payout.unsealable` above zero, and `atlas.payout.paused` at 1, which means that no organization can create a payout until two people have ended the pause (P6-10). The part about a restore gains a sentence: `dbctl recheck-payouts` counts a payout as sent when it was created, so one that is older than the limit has a case at the worker's first tick, unless its outcome came first.
 - `internal/approval/platform.go` (P6-0): `ExecutedFor`, above.
 - `internal/identity/permissions.go`: `PayoutProviderQuery: {kinds: []Kind{KindWorkforce}, purposes: []string{PurposeOperationsInvestigation}, scope: scopeAny}`.
 - `errors.go`: `payout.ErrAskedRecently` → 429 `RATE_LIMITED`, retryable. `Retry-After` and the minute the answer is kept are P6-6's. `payout.ErrStateConflict` → 409 `TRANSFER_STATE_CONFLICT`: P4-4 has the line.
 - `routes.go`: one line, `a.session`.
 - `internal/layout_test.go`: nothing changes. `cases: {identity}` and `payout: {identity, ledger, wallet, payout/provider}` stay, and `cmd/worker` composes them, from here on with `approval` too.
-- `db/roles.sql`: the role `atlas_payout_owner`, as P1-1 added `atlas_ledger_owner`: `CREATE ROLE atlas_payout_owner NOLOGIN;` inside a `DO` block of its own, and `GRANT atlas_payout_owner TO atlas_migration WITH INHERIT FALSE, SET TRUE;`. It is there and not in the migration because the migration role may not create roles (R2-2 test 23). `dbctl bootstrap` runs that file, so it is run once before this migration on a database that exists already. The role gets no password, no line in `db/database.sql` and no setting.
-- `db/db_test.go`, beside `TestRolePrivileges`: `TestThePayoutOwnerHoldsOnlyWhatItsFunctionUses` — `atlas_payout_owner` cannot log in, is no superuser, may create no role and no database and bypasses no row security; it is a member of no role; its only member is `atlas_migration`, with `inherit_option = false` and `set_option = true`; it owns `atlas_payout.request_inquiry` and nothing else; by the catalogue it holds, in all `atlas_%` schemas, `USAGE` on `atlas_payout`, `SELECT` on `payout_id`, `status` and `next_inquiry_at` and `UPDATE` on `next_inquiry_at` and `last_query_at` of `payouts`, and nothing more, `CREATE` included. After `SET ROLE atlas_payout_owner` an `UPDATE` of `status` fails with `42501`.
+- `db/roles.sql`: nothing. The role `atlas_payout_owner` is there since P6-10.
+- `db/db_test.go`: P6-10's test of what `atlas_payout_owner` holds gains this slice's part. The role owns `atlas_payout.request_inquiry` too, and holds in addition `SELECT` on `payout_id`, `status` and `next_inquiry_at` and `UPDATE` on `next_inquiry_at` and `last_query_at` of `payouts`, and nothing more. After `SET ROLE atlas_payout_owner` an `UPDATE` of `payouts.status` fails with `42501`.
 - `db/db_test.go` `TestRolePrivileges`: `UPDATE` on `case_opened_at` and `case_noted_at` of `payouts` for `atlas_worker`; `EXECUTE` on `atlas_payout.request_inquiry` for `atlas_api` and no other login role; as `atlas_api`, an `UPDATE` of `next_inquiry_at`, of `last_query_at` or of either `case_` column fails with `42501`; `SELECT` on four columns of `approvals` for `atlas_worker` and nothing else there.
 
 **Which signal means what.** None of them repeats another.
@@ -8796,23 +8850,24 @@ A finding that stays is found again every minute. `UNIQUE (case_type, source_key
 | Signal | Counts | Says |
 |---|---|---|
 | `atlas.payout.unknown`, `atlas.payout.unknown.oldest_age` (P4-6, every 5 s) | `submitted` and `outcome_unknown` | how many payouts wait for an outcome now, and for how long the oldest has: the first sign that the provider is slow or gone |
-| `atlas.payout.unresolved` by `age` (here, once a minute) | the same payouts; its four bands add up to `atlas.payout.unknown` | how the waiting is spread: one old payout, or an outage. A person is needed when `over_4h` is above zero |
+| `atlas.payout.unresolved` by `age` (here, once a minute) | the same payouts; its five bands add up to `atlas.payout.unknown` | how the waiting is spread: one old payout, or an outage. From `30m_to_4h` on each has a case. `4h_to_24h` above zero: a person is needed today, while a payout the provider has nothing of is still sent again. `over_24h` above zero: Atlas sends it no more and only asks; an answer or a settlement file ends it, or it stays |
 | the case (here, after `ATLAS_PAYOUT_UNKNOWN_CASE_AFTER`) | one of those payouts | who works on this one |
 | `atlas.payout.overdue` (P4-6, every 5 s) | `funds_reserved` for longer than sixteen minutes | a payout that was never sent and whose money the sweep did not give back. The fault is in Atlas and there is nothing to ask the provider: no case is opened, `createProviderQuery` answers 409, and it stays one of the conditions in `PAYOUTS.md` that need a person |
+| `atlas.payout.paused` (P4-6) | 1 while payouts are paused after a restore | no payout can be created. Those that exist are asked about as ever, so the rows above keep their meaning. Two people end it (P6-10) |
 
 **Tests first**
 
 `cmd/worker` (real database, the clock in the test's hand):
 
 1. `TestAnAgedPayoutOpensOneCase` — submitted at 09:00, unknown; at 09:29:59 nothing; at 09:30:00 one case `ambiguous_provider_outcome`, `high`, `open`, whose only subject is the payout and whose reason names 30 minutes; one entry of the system for `cases.open`. A hundred more passes: still one. The payout's status, version, hold and next inquiry have not changed.
-2. `TestOnlyPayoutsWithoutAnOutcomeOpenCases` — one of each status, all submitted (or created) two hours ago: `submitted` and `outcome_unknown` have cases; `funds_reserved`, `completed`, `failed` and `cancelled` have none. The `funds_reserved` one is what `atlas.payout.overdue` counts, and `atlas.payout.unknown` is the sum of the four bands of `atlas.payout.unresolved`.
+2. `TestOnlyPayoutsWithoutAnOutcomeOpenCases` — one of each status, all submitted (or created) two hours ago: `submitted` and `outcome_unknown` have cases; `funds_reserved`, `completed`, `failed` and `cancelled` have none. The `funds_reserved` one is what `atlas.payout.overdue` counts, and `atlas.payout.unknown` is the sum of the five bands of `atlas.payout.unresolved`.
 3. `TestTwoWatchersOpenOneCaseForEach` — 60 aged payouts, two workers at a barrier: 60 cases. A transaction that fails after `TakeAged` leaves neither mark nor case. A lock held on one payout delays that one only.
-4. `TestAgesAreCounted` — submitted 1, 5, 29, 30, 239 and 240 minutes ago: `under_5m` 1, `5m_to_30m` 2, `30m_to_4h` 2, `over_4h` 1.
+4. `TestAgesAreCounted` — submitted 1, 5, 29, 30, 239, 240, 1439 and 1440 minutes ago: `under_5m` 1, `5m_to_30m` 2, `30m_to_4h` 2, `4h_to_24h` 2, `over_24h` 1.
 5. `TestTheOutcomeIsReportedOnce` — table: completed by an inquiry, failed by an inquiry, completed by a settlement file. One note of the system for each, which names the status; the case is still `open`; 20 more passes add nothing. With the case `resolved`, and with it `closed`, before the outcome: the note is there and the state is unchanged. PRD phase 10 test 10. The journal is one, and `ledgertest.AssertConsistent` holds.
 
 `internal/payout`, `cmd/api/internal/server`:
 
-6. `TestAskingAgainBringsTheInquiryForward` — `next_inquiry_at` in ten minutes; after the request the loop's next pass asks the simulator once, and the payout ends with its answer. The API process made no request to the simulator. The case has a note, and there is one `allowed` entry with the payout and the purpose. With `next_inquiry_at` a minute in the past, the request leaves it there. After an attempt that ended `not_found`, the next pass sends the payout once more under the same key, and the simulator has one payment. `TestTheAPICannotMoveASentPayout` — as `atlas_api`, for a `submitted` and an `outcome_unknown` payout: `UPDATE` of `next_inquiry_at` alone, and of `status` and `next_inquiry_at` together, fail with `42501`; of `status` alone to `cancelled` or `funds_reserved` with `23514`; `request_inquiry` with a time in an hour leaves `next_inquiry_at` as it is. For a payout in each other status, and one that does not exist, `request_inquiry` answers false, and every column of the row is what it was.
+6. `TestAskingAgainBringsTheInquiryForward` — `next_inquiry_at` in ten minutes; after the request the loop's next pass asks the simulator once, and the payout ends with its answer. The API process made no request to the simulator. The case has a note, and there is one `allowed` entry with the payout and the purpose. With `next_inquiry_at` a minute in the past, the request leaves it there. After an attempt that ended `not_found`, the next pass sends the payout once more under the same key, and the simulator has one payment. With the clock 24 hours after the first submission the same request makes the provider be asked and nothing be sent. `TestTheAPICannotMoveASentPayout` — as `atlas_api`, for a `submitted` and an `outcome_unknown` payout: `UPDATE` of `next_inquiry_at` alone, and of `status` and `next_inquiry_at` together, fail with `42501`; of `status` alone to `cancelled` or `funds_reserved` with `23514`; `request_inquiry` with a time in an hour leaves `next_inquiry_at` as it is. For a payout in each other status, and one that does not exist, `request_inquiry` answers false, and every column of the row is what it was.
 7. `TestTheProviderIsAskedOnceAMinute` — two people at a barrier: one 202, one 429 with `Retry-After: 60`; at 59 seconds 429; at 60 seconds 202. The 429's own key, sent again after 61 seconds, is 202.
 8. `TestAskingAgainNeedsAnOpenCaseAboutThePayout` — a case about another payout, a resolved one, one that does not exist: 422 `/case_id`, the same bytes but for the request identifier, and `next_inquiry_at` is unchanged. Each status with an outcome, and `funds_reserved`: 409 `TRANSFER_STATE_CONFLICT`. `TestADatabaseFailureInTheCaseIsNotARefusal` — a lock timeout inside `about`: 503, and nothing is stored under the key.
 9. `TestAskingAgainFollowsTheRole` — `operations` with `operations_investigation` passes; every other role and purpose is refused with a `denied` entry; a payout that does not exist is 404. The conformance suite gains the operation.
@@ -8843,11 +8898,11 @@ A finding that stays is found again every minute. `UNIQUE (case_type, source_key
 
 ## P6-9 · Operations screens
 
-**Goal** The workforce does everything of P6 on screens: it finds an object, works a case, freezes a wallet, asks for a reversal, decides what a colleague asked for, reads the audit trail and verifies a day. A customer disputes a transfer, closes a wallet and downloads a statement. No screen decides anything the server does not decide again.
+**Goal** The workforce does everything of P6 on screens: it finds an object, works a case, freezes a wallet, asks for a reversal, decides what a colleague asked for, ends a pause of payouts, reads the audit trail and verifies a day. A customer disputes a transfer, closes a wallet and downloads a statement. No screen decides anything the server does not decide again.
 
-**Needs** P6-0 to P6-8, R5-3, R5-4, P2-2, P3-5, P5-5.
+**Needs** P6-0 to P6-8, P6-10, R5-3, R5-4, P2-2, P3-5, P5-5.
 
-**Read first** `frontend.md` in full; [R5](../remediation/R5.md) R5-3 (the move rules, step-up, `Dialog`) and R5-4 (journeys); `apps/web/src/routes/workforce/page.tsx`; `apps/web/src/features/approvals/`; [P3-5](P3-transfers.md) for how a table of refusals is written; the YAML of P6-0 to P6-8.
+**Read first** `frontend.md` in full; [R5](../remediation/R5.md) R5-3 (the move rules, step-up, `Dialog`) and R5-4 (journeys); `apps/web/src/routes/workforce/page.tsx`; `apps/web/src/features/approvals/`; [P3-5](P3-transfers.md) for how a table of refusals is written; the YAML of P6-0 to P6-8 and P6-10.
 
 **Create**
 
@@ -8861,6 +8916,7 @@ A finding that stays is found again every minute. `UNIQUE (case_type, source_key
 | `operations/freeze-wallet.tsx` | freeze, and ask to unfreeze |
 | `operations/request-reversal.tsx` | the form, opened from a case |
 | `operations/ask-provider.tsx` | the button on a case about a payout |
+| `operations/payout-pause.tsx` | the notice that payouts are paused, and the form that asks for the end of the pause |
 | `operations/platform-approvals.tsx`, `operations/approval-effect.tsx` | the inbox, and what an approval will do |
 | `cases/queries.ts`, `cases/list.tsx`, `cases/detail.tsx`, `cases/notes.tsx`, `cases/change.tsx` | cases; `change.tsx` is assign, transition, priority and due date |
 | `statements/queries.ts`, `statements/panel.tsx`, `statements/request.tsx`, `statements/save.ts` | statements |
@@ -8880,6 +8936,7 @@ export const operationsKeys = {
   trail: (purpose: Purpose, filter: TrailFilter) => ["operations", purpose, "trail", filter] as const,
   manifests: ["operations", "security_review", "manifests"] as const,
   approvals: ["operations", "approvals"] as const,
+  payoutPause: (purpose: Purpose) => ["operations", purpose, "payout-pause"] as const,
 };
 export const caseKeys = {
   all: ["cases"] as const,
@@ -9064,6 +9121,8 @@ export function WorkforceBanner({ name }: { name: string }) {
 | Ask to unfreeze | `wallet.unfreeze.request` | on a case that names a wallet | resolved or closed: "Needs an open case." |
 | Ask for a reversal | `transfer.reversal.request` | on a case that names a transfer | resolved or closed: "Needs an open case." |
 | Ask the provider again | `payout.provider.query` | on a case that names a payout | resolved or closed: the same |
+| See that payouts are paused | `payouts.pause.read` | above the sections, while there is a pause | |
+| Ask for payouts to start again | `payouts.resume.request` | **Ask to end the pause** in the notice | files are missing: "The provider's files for this time are not complete." Another purpose than "Investigate": "Choose “Investigate a problem”." |
 | Decide | `approvals.decide_financial` | **Approve**, **Reject** on a pending approval | own request: "You asked for this. Another person must decide." |
 | Execute | `approvals.execute_financial` | **Carry out** on an approved one | expired, or ended: its status in words |
 | Dispute | `transfer.dispute` | on a transfer in the history | |
@@ -9082,8 +9141,9 @@ export function WorkforceBanner({ name }: { name: string }) {
   - **Take this case** assigns it to the person who is signed in. A person's identifier can be typed for somebody else; there is no list of colleagues, because no operation gives one.
 - *Freeze.* A dialog: what it does ("Nothing leaves or enters this wallet, except the end of a payout already sent. Two people are needed to undo it."), the reason, an optional case, **Freeze now**. 403 `STEP_UP_REQUIRED`: the panel with **Verify** of R5-3, and beforehand the words that the person will have to enter the reason again. On 200 the page shows the wallet as frozen, its version, and a link to its case. Freezing it again while an unfreeze is asked for ends that request. For a wallet that verification froze, freezing it is how a case with its version comes to be.
 - *Ask to unfreeze.* From a case about a wallet: the wallet, its version, the reason. The version is a field, because `createApproval` needs it and the page cannot keep it: the answer of the freeze has it, but asking for the unfreeze needs a verification of its own, and that loads the page anew. A session holds one step-up at a time, so freezing again to learn the version would ask for the other verification and lose this one, without end. So the freeze writes the version into its case (P6-4), and the field's help says "The newest note about this wallet in the case states it." 412: "The wallet has changed since. Read the newest note in the case." 409 `APPROVAL_STATE_CONFLICT` or `WALLET_UNDER_VERIFICATION`: the reason in words.
+- *Payouts are paused.* Once a purpose is chosen, `getPayoutPause` is read, for whoever holds the permission, and again every 30 seconds while the page is visible. While `paused` is true a notice (`role="status"`) stands above the sections: "Payouts are paused. The system was restored, and payments between {restored_to} and {lost_until} may have been lost. Nobody can create a payout." Both times are in UTC, with the zone written. Then either "The provider's files for this time are not complete. Import the missing ones under Settlement." or "The provider's files for this time are complete. Read the exceptions of their runs before you go on." The form asks for the case and the reason, a `KeptText`. The pause and its version are the ones on the screen and not fields: this answer can be read again after the step-up, as a wallet's version cannot. 412: "The system was restored once more. Read the notice again." and the pause is read again. 409 `PAYOUT_EVIDENCE_INCOMPLETE`: the words of the table. 409 `APPROVAL_STATE_CONFLICT`: "Somebody has asked for this already." The effect of the approval, for all who see it: "Payouts can be created again, in every organization.", the case and the reason. After the execution the notice is gone, because the pause is read again.
 - *Ask for a reversal.* The form has the transfer, the case, the reason, and these words: "The whole amount goes back from the receiver to the sender. If the receiver no longer has it, nothing moves and the request ends." **Ask for the reversal**. The answer is the approval, and `approval-effect.tsx` shows its economic effect: the amount through `formatMoney`, "from" the destination wallet "to" the source wallet, the case and the reason. The same component is what the second person reads before deciding.
-- *Approvals.* Pending first. A decision is sent with the purpose `approval_review`, the only one its permission accepts, whatever was chosen above; everything else with the chosen one. Each shows its effect, who asked, when it expires, and what the person may do. **Approve** and **Reject** open a dialog that repeats the effect and asks for the reason. **Carry out** repeats it once more: "This moves the money now." After `execution_failed` the failure is in words: `recipient_funds_unavailable` "The receiver no longer has the whole amount. Nothing moved."; `account_closed` "One of the wallets is closed."; `variance_open` "The books do not agree for this wallet yet."; `target_state_changed` "It changed after the approval. Ask again."
+- *Approvals.* Pending first. A decision is sent with the purpose `approval_review`, the only one its permission accepts, whatever was chosen above; everything else with the chosen one. Each shows its effect, who asked, when it expires, and what the person may do. **Approve** and **Reject** open a dialog that repeats the effect and asks for the reason. **Carry out** repeats it once more, with what happens now: "This moves the money now.", "This lets the wallet go now." or "This starts payouts again now." After `execution_failed` the failure is in words: `recipient_funds_unavailable` "The receiver no longer has the whole amount. Nothing moved."; `account_closed` "One of the wallets is closed."; `variance_open` "The books do not agree for this wallet yet."; `evidence_missing` "The provider's files are not complete. Payouts stay paused."; `target_state_changed` "It changed after the approval. Ask again."
 - *Ask the provider again.* On 202: "The provider is being asked. The answer appears in this case as a note." The notes are read again after 5, 15 and 45 seconds, and then no more. 429: "The provider was asked less than a minute ago." 409: "This payout already has an outcome." The page never says "retry the payout".
 - *Dispute.* A dialog on the transfer: the category in words, the description (`KeptText`), and "Atlas looks into it. No money moves now." After 201: "We received this." with the reference. A second dispute of the same transfer shows the first one's reference.
 - *Close a wallet.* A dialog: "This is for good. You will not have another NGN wallet." with the currency's code; the person types that code to enable **Close wallet**. The refusals of P6-5 by code: `WALLET_NOT_EMPTY` "There is still money in this wallet.", `WALLET_HAS_PENDING_ACTIVITY` "Something is still on its way from this wallet, or a decision about it is open.", `WALLET_FROZEN` "This wallet is frozen."
@@ -9104,7 +9164,7 @@ export function WorkforceBanner({ name }: { name: string }) {
 7. `says when somebody else changed the case` — 412: the case is read again, the notice is shown, the typed reason is still in its field, no second command is sent; the next press carries the new `If-Match`.
 8. `shows an action's reason when it cannot be done` — one case for each row of the table above with an entry in its last column: the control has `aria-disabled`, the words are beside it, a click sends nothing. Without the permission the control is not in the document.
 9. `does not let a person decide what they asked for` — the requester's own approval has the words and no **Approve**. For another person **Approve** opens a dialog that names `NGN 1,000.00`, both wallets and the case. An `execution_failed` approval shows its failure in words, and an unknown category as sent.
-10. `asks for verification and repeats nothing` — freeze, reversal, unfreeze, decide, execute and close, each answered 403 `STEP_UP_REQUIRED`: **Verify** posts a challenge for the action P6 names, the command was sent once, and nothing of the form is in `localStorage`, `sessionStorage` or the address.
+10. `asks for verification and repeats nothing` — freeze, reversal, unfreeze, the end of a pause, decide, execute and close, each answered 403 `STEP_UP_REQUIRED`: **Verify** posts a challenge for the action P6 names, the command was sent once, and nothing of the form is in `localStorage`, `sessionStorage` or the address.
 11. `asks for an unfreeze with the version the person gives` — version `2` typed: one `createApproval` with `expected_wallet_version` 2 and no request to freeze. `0`, `x` and an empty field show their message and send nothing. A 412 shows its words and keeps the reason. That a freeze states the version in its case is P6-4 test 3.
 12. `saves a file only when its digest matches` — the right bytes: one object URL, revoked, and the name `stm_….pdf`. One byte changed: the words, and no object URL. A body cut off: `RESPONSE_LOST`, the same words. A 410: "Its files have been removed." A 401 ends the session as any other.
 13. `follows a statement until it ends` — `queued`, `generating`, `ready` with fake timers: three reads and no fourth in a minute; none while the page is hidden. `9007199254740993` is shown as `NGN 90,071,992,547,409.93`.
@@ -9115,13 +9175,14 @@ export function WorkforceBanner({ name }: { name: string }) {
     - *A statement.* The customer asks for this month in all three formats, waits for "ready" and downloads each. The SHA-256 of each file on disk equals the one that `GET /v1/statements/{id}` gives; the closing balance in the JSON equals the wallet card's when the customer has sent nothing since. Then the security auditor opens the manifests page: it says either that a day is intact or that none has been sealed yet.
 
     A time-based code works once: between two step-ups of one person the helper waits for the next code (R5-4).
+16. `says that payouts are paused and asks for the end` — `{"paused":false}`: no notice. A pause with `evidence_complete` false: both times in UTC, the words about the files, and **Ask to end the pause** with `aria-disabled`, which sends nothing. With true: one `createApproval` with the pause's identifier, `expected_pause_version` 2 as the pause says, the case and the reason. A 412 shows its words, reads the pause again and keeps the reason. Without `payouts.pause.read` there is no request for the pause; without `payouts.resume.request` there is the notice and no form.
 
 **Steps**
 
 1. Personas; `operations.ts`, `keys.ts`; `purpose.tsx`, `kept-text.tsx`, `conflict.tsx`, with tests 1, 2.
 2. Search, trail, manifests: tests 3, 4.
 3. Cases: tests 5, 6, 7. **Ask the provider again**.
-4. Freeze, unfreeze, reversal, approvals: tests 8 to 11.
+4. Freeze, unfreeze, reversal, the pause, approvals: tests 8 to 11 and 16.
 5. `download`, statements, dispute, closing: tests 12, 13.
 6. Test 14, then the journeys.
 
@@ -9132,6 +9193,595 @@ This is a large slice. If the pull request passes 2,000 changed lines, split it 
 **Do not** add a router, a table library, a form library, a chart, an export or copy-all button, a picture of a customer, a search while typing, a "log in as" control, an automatic repeat after a step-up, or a control that will one day do something. Do not store a purpose. Do not show an amount the API did not send. Do not work out in the browser whether an action is allowed.
 
 **Commit** `web: operations screens, disputes, closing and statements`
+
+---
+
+## P6-10 · Lift a payout pause with a second person
+
+**Goal** After a restore, payouts are created again when one member of the workforce has asked for it and another one has agreed, both signed in, and not before the provider's files for the lost interval are settled. The command that took two names from whoever ran it is gone.
+
+**Needs** P4-6 (the pause), P5-4 (`settlement.Covers`), P6-0 (platform approvals), P6-2 (cases, `subjects.go`), P6-4 (the form of `createApproval`'s answer). It is built directly after P6-4. P6-8 finds the role `atlas_payout_owner` that this slice makes.
+
+**Read first** `DECISIONS.md` 9.10 (D-43); `sql.md` S-16, S-17, §5; [P4-6](P4-payouts.md), the part about `pause.go` and what follows a restore; [P5-4](P5-settlement.md), *The files that cover a lost interval*; P6-0 and P6-4 above.
+
+| The pause | A request to end it | Its approval, decided or executed |
+|---|---|---|
+| open, the files cover the interval, the version is the one named | accepted | payouts are created again |
+| open, a file is missing or not settled | refused, 409 `PAYOUT_EVIDENCE_INCOMPLETE` | a yes is refused and the request stays `pending`; an execution ends it as `evidence_missing` |
+| widened by a second restore since | refused, 412 `PRECONDITION_FAILED` | a yes is refused; an execution ends it as `target_state_changed` |
+| over, or another one | refused, 404 | the same as widened |
+| open, and the case is resolved | refused, 422 | the same as widened |
+
+**Contract first** One operation is added, and `createApproval` accepts a fourth request.
+
+- `OperationsApproval.action_type` gains `payouts.resume`, its `failure_category` gains `evidence_missing`, and `OperationsApprovalPayload.target_type` gains `payout_pause`. Each is a value more in an enumeration, inside an alternative of a response, which the check allows (§2). `payload` needs no new member: `target_id` is the pause.
+- `StepUpChallengeRequest.action` gains `payouts.resume.request`.
+- `Problem.code` gains `PAYOUT_EVIDENCE_INCOMPLETE` (409, not retryable), with its row in `ERROR_CATALOG.md`: *The provider's settlement files do not cover the whole time that was lost; import and settle the missing ones*.
+
+```yaml
+  /v1/operations/payout-pause:
+    get:
+      operationId: getPayoutPause
+      tags: [Operations]
+      summary: Whether payouts are paused after a restore
+      description: |
+        For the workforce, with `X-Atlas-Purpose`. While payouts are paused no organization can
+        create one, and is answered `PAYOUTS_PAUSED`. Ending the pause needs an approval:
+        `createApproval` with the action `payouts.resume`.
+      parameters:
+        - $ref: '#/components/parameters/XAtlasPurpose'
+      responses:
+        '200':
+          description: The pause, or that there is none
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControl'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PayoutPauseState'}
+        '400': {$ref: '#/components/responses/RequestMalformed'}
+        '401': {$ref: '#/components/responses/AuthenticationRequired'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+```
+
+```yaml
+    # under components.schemas
+    PayoutPauseState:
+      type: object
+      additionalProperties: false
+      required: [paused]
+      properties:
+        paused: {type: boolean}
+        pause:
+          description: Present while `paused` is true.
+          allOf: [{$ref: '#/components/schemas/PayoutPause'}]
+    PayoutPause:
+      type: object
+      additionalProperties: false
+      required: [id, restored_to, lost_until, evidence_complete, version, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/OpaqueId'}
+        restored_to:
+          description: The last moment the restored data is known to hold.
+          type: string
+          format: date-time
+        lost_until:
+          description: The lost system had paid nothing after this.
+          type: string
+          format: date-time
+        evidence_complete:
+          description: |
+            The provider's settlement files cover the time between the two in every currency, and
+            each is settled. The pause does not end by itself when this is true.
+          type: boolean
+        version:
+          description: Increases when a second restore widens the pause.
+          type: integer
+          minimum: 1
+        created_at: {type: string, format: date-time}
+
+    # in place of the present CreateApprovalRequest
+    CreateApprovalRequest:
+      oneOf:
+        - $ref: '#/components/schemas/CreateRoleChangeApprovalRequest'
+        - $ref: '#/components/schemas/CreateRemovalApprovalRequest'
+        - $ref: '#/components/schemas/CreateUnfreezeApprovalRequest'
+        - $ref: '#/components/schemas/CreateResumePayoutsApprovalRequest'
+    CreateResumePayoutsApprovalRequest:
+      description: For the workforce, with a fresh step-up.
+      type: object
+      additionalProperties: false
+      required: [action_type, payload]
+      properties:
+        action_type:
+          type: string
+          const: payouts.resume
+        payload:
+          type: object
+          additionalProperties: false
+          required: [pause_id, expected_pause_version, case_id, reason, purpose]
+          properties:
+            pause_id: {$ref: '#/components/schemas/OpaqueId'}
+            expected_pause_version:
+              description: The version of the pause you looked at. A second restore since then refuses this.
+              type: integer
+              minimum: 1
+            case_id:
+              description: A case that is not resolved. The lost payments are written down in it.
+              allOf: [{$ref: '#/components/schemas/CaseId'}]
+            reason: {type: string, minLength: 3, maxLength: 2000}
+            purpose: {type: string, const: operations_investigation}
+```
+
+**Create**
+
+| File | Content |
+|---|---|
+| `db/migrations/NNNN_approval_resume_payouts.sql`, `NNNN_payout_pause_approval.sql` | below |
+| `db/migrations/NNNN_identity_payouts_resume_permissions.sql` | `payouts.pause.read` and `payouts.resume.request` with the grants of §2; the row `payout.resume` of P4-6 is deleted from the catalogue: no role ever held it |
+| `internal/settlement/resume.go` | below |
+| `cmd/api/internal/server/payout_pause.go` | below |
+| tests | below |
+
+```sql
+-- file: db/migrations/NNNN_approval_resume_payouts.sql
+
+-- A third action for two people of the workforce: ending the pause of payouts
+-- after a restore. It changes no wallet, so its row names none.
+ALTER TABLE atlas_approval.approvals
+    DROP CONSTRAINT approvals_scope_action_type_target_type_purpose_check,
+    DROP CONSTRAINT approvals_scope_wallet_ids_check,
+    DROP CONSTRAINT approvals_failure_category_check,
+    ADD CONSTRAINT approvals_scope_action_type_target_type_purpose_check CHECK (
+        (scope = 'organization' AND target_type = 'membership' AND purpose = 'organization_administration'
+            AND action_type IN ('identity.organization.membership.change_admin',
+                                'identity.organization.membership.remove_admin'))
+        OR (scope = 'platform' AND target_type = 'transfer' AND purpose = 'financial_correction'
+            AND action_type = 'transfer.reverse')
+        OR (scope = 'platform' AND target_type = 'wallet' AND purpose = 'operations_investigation'
+            AND action_type = 'wallet.unfreeze')
+        OR (scope = 'platform' AND target_type = 'payout_pause' AND purpose = 'operations_investigation'
+            AND action_type = 'payouts.resume')
+    ),
+    ADD CONSTRAINT approvals_scope_wallet_ids_check
+        CHECK (cardinality(wallet_ids) BETWEEN 0 AND 2
+            AND (scope = 'platform' AND action_type <> 'payouts.resume') = (cardinality(wallet_ids) > 0)),
+    ADD CONSTRAINT approvals_failure_category_check CHECK (failure_category IN (
+        'recipient_funds_unavailable', 'account_closed', 'variance_open', 'target_state_changed',
+        'evidence_missing'));
+```
+
+```sql
+-- file: db/migrations/NNNN_payout_pause_approval.sql
+
+-- From here on a pause is lifted by an approval (D-43). A pause that dbctl
+-- lifted before keeps the evidence that was written for it.
+ALTER TABLE atlas_payout.pauses
+    ADD COLUMN version     bigint NOT NULL DEFAULT 1,  -- rises when a second restore widens the pause
+    ADD COLUMN approval_id uuid,                       -- what two people agreed on; lifted_by asked for it
+    DROP CONSTRAINT pauses_lifted_at_check,
+    ADD CONSTRAINT pauses_version_check CHECK (version >= 1),
+    ADD CONSTRAINT pauses_approval_id_key UNIQUE (approval_id),
+    ADD CONSTRAINT pauses_approval_id_fkey FOREIGN KEY (approval_id) REFERENCES atlas_approval.approvals (approval_id),
+    ADD CONSTRAINT pauses_lifted_at_check CHECK (CASE
+        WHEN lifted_at IS NULL THEN num_nonnulls(lifted_by, approved_by, evidence, approval_id) = 0
+        ELSE num_nulls(lifted_by, approved_by) = 0 AND num_nonnulls(evidence, approval_id) = 1
+    END);
+
+-- The worker begins a pause and widens it, and no longer ends one.
+REVOKE UPDATE (lifted_at, lifted_by, approved_by, evidence) ON atlas_payout.pauses FROM atlas_worker;
+GRANT UPDATE (version) ON atlas_payout.pauses TO atlas_worker;
+
+-- What atlas_payout_owner may do: read what the function looks at, write what
+-- it changes. The role itself is in db/roles.sql.
+GRANT USAGE ON SCHEMA atlas_payout TO atlas_payout_owner;
+GRANT SELECT (pause_id, version, lifted_at), UPDATE (lifted_at, lifted_by, approved_by, approval_id)
+    ON atlas_payout.pauses TO atlas_payout_owner;
+
+-- Ends the pause two people agreed to end, if it is open and still what they
+-- saw. It answers false, and has changed nothing, when it is not.
+CREATE FUNCTION atlas_payout.lift_pause(
+    p_pause_id    uuid,
+    p_version     bigint,
+    p_lifted_by   uuid,
+    p_approved_by uuid,
+    p_approval_id uuid,
+    p_at          timestamptz,
+    OUT o_lifted  boolean
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+    WITH lifted AS (
+        UPDATE atlas_payout.pauses p
+           SET lifted_at = p_at, lifted_by = p_lifted_by, approved_by = p_approved_by, approval_id = p_approval_id
+         WHERE p.pause_id = p_pause_id AND p.version = p_version AND p.lifted_at IS NULL
+           AND num_nulls(p_lifted_by, p_approved_by, p_approval_id, p_at) = 0
+        RETURNING p.pause_id)
+    SELECT EXISTS (SELECT FROM lifted);
+$$;
+
+REVOKE ALL ON FUNCTION atlas_payout.lift_pause FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION atlas_payout.lift_pause TO atlas_api;
+
+-- PostgreSQL gives an object only to a role that may create in its schema. The
+-- right lasts for this one statement.
+GRANT CREATE ON SCHEMA atlas_payout TO atlas_payout_owner;
+ALTER FUNCTION atlas_payout.lift_pause OWNER TO atlas_payout_owner;
+REVOKE CREATE ON SCHEMA atlas_payout FROM atlas_payout_owner;
+```
+
+Both tables are small: an approval is a decision of two people, and there is one pause for each restore.
+
+**The API gets a function and no column,** for the reason P6-8 gives for its own. With `UPDATE` on `pauses` one statement of a compromised API process could move the version, narrow the interval or clear the end of an old pause. `lift_pause` is declared and owned as S-17 asks, and it can do one thing: end a pause that is open, at the version the caller names, with two different people and an approval that exists. The foreign key checks the last, and `UNIQUE` lets one approval end one pause. It does not look at the approval's status or at the settlement files: those are other modules' tables, and `Resume` below checks both in the same transaction. A later migration that replaces or drops the function says `SET LOCAL ROLE atlas_payout_owner` first.
+
+**Who is `lifted_by`.** It is the person who asked, and `approved_by` the person who agreed. Who carried it out is in the approval's audit entry. The database refuses a pause whose two people are one, and the one who carries it out may well be the one who agreed.
+
+```go
+// file: internal/payout/pause.go, what changes
+
+const (
+	selectPause = `
+		SELECT pause_id, restored_to, lost_until, version, created_at
+		FROM atlas_payout.pauses
+		WHERE lifted_at IS NULL`
+	widenPause = `
+		UPDATE atlas_payout.pauses
+		SET restored_to = LEAST(restored_to, $2), lost_until = GREATEST(lost_until, $3), version = version + 1
+		WHERE pause_id = $1`
+	liftPause = `SELECT o_lifted FROM atlas_payout.lift_pause($1, $2, $3, $4, $5, $6)`
+)
+
+// Pause is the time after a restore in which no payout is created.
+type Pause struct {
+	ID         PauseID
+	RestoredTo time.Time // the last moment the restored data is known to hold
+	LostUntil  time.Time // the lost system had paid nothing after this
+	Version    int64     // rises when a second restore widens the pause
+	CreatedAt  time.Time
+}
+
+// Resource names the pause to the authorizer and the audit trail.
+func (p Pause) Resource() identity.Resource {
+	return identity.Resource{Type: "payout_pause", ID: p.ID.Bytes()}
+}
+
+// OpenPause returns the pause that payouts are under, or ErrNotPaused. It does
+// not authorize.
+func OpenPause(ctx context.Context, db pg.DB) (Pause, error) {
+	var p Pause
+	err := db.QueryRow(ctx, selectPause).Scan(&p.ID, &p.RestoredTo, &p.LostUntil, &p.Version, &p.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Pause{}, ErrNotPaused
+	}
+	if err != nil {
+		return Pause{}, fmt.Errorf("load payout pause: %w", err)
+	}
+	return p, nil
+}
+
+// LockPause is OpenPause for a caller that changes the pause: until tx ends
+// nobody else begins, widens or ends one, and no payout is created. It does not
+// authorize.
+func LockPause(ctx context.Context, tx pgx.Tx) (Pause, error) {
+	if _, err := tx.Exec(ctx, takePause, pauseLock); err != nil {
+		return Pause{}, fmt.Errorf("lock payout pause: %w", err)
+	}
+	return OpenPause(ctx, tx)
+}
+
+// Lift says on whose word a pause ends.
+type Lift struct {
+	By       identity.PrincipalID // who asked for it
+	Approver identity.PrincipalID // who agreed
+	Approval [16]byte
+}
+
+// EndPause ends the pause LockPause returned, so that payouts can be created
+// again. It does not authorize and does not audit: the use case that two people
+// agreed on does both.
+func EndPause(ctx context.Context, tx pgx.Tx, p Pause, l Lift, at time.Time) error {
+	var lifted bool
+	err := tx.QueryRow(ctx, liftPause, p.ID, p.Version, l.By, l.Approver, l.Approval, at).Scan(&lifted)
+	if err != nil {
+		return fmt.Errorf("lift payout pause: %w", err)
+	}
+	if !lifted {
+		return fmt.Errorf("lift payout pause: %s was not open at version %d", p.ID, p.Version)
+	}
+	return nil
+}
+```
+
+`LockPause` is P4-6's `lockOpenPause` under a name other modules can use, `OpenPause` is its second half, and `Resource` its `resource`. `PauseAfterRestore` calls them by their new names and is otherwise what it was.
+
+```go
+// file: internal/settlement/resume.go
+
+var (
+	// ErrPauseVersion reports a request made against a pause that has been
+	// widened since.
+	ErrPauseVersion = errors.New("settlement: the pause of payouts has changed")
+	// ErrCase reports a case that cannot carry the end of a pause: none, or one
+	// that is resolved.
+	ErrCase = errors.New("settlement: no work goes on with this case")
+)
+
+// PauseState is what the workforce is told about the pause of payouts.
+type PauseState struct {
+	Pause   payout.Pause // zero when payouts are not paused
+	Covered bool         // the provider's files for the lost interval are here and settled
+}
+
+// PayoutPause returns the pause payouts are under, if there is one.
+func (s *Service) PayoutPause(ctx context.Context, db pg.DB, actor identity.Actor) (PauseState, error) {
+	if _, err := s.authz.Require(ctx, db, actor, identity.PayoutsPauseRead, identity.Resource{}); err != nil {
+		return PauseState{}, err
+	}
+	p, err := payout.OpenPause(ctx, db)
+	if errors.Is(err, payout.ErrNotPaused) {
+		return PauseState{}, nil
+	}
+	if err != nil {
+		return PauseState{}, err
+	}
+	covered, err := Covers(ctx, db, p.RestoredTo, p.LostUntil)
+	return PauseState{Pause: p, Covered: covered}, err
+}
+
+// RequestResume is the input to Service.RequestResume.
+type RequestResume struct {
+	Pause   payout.PauseID
+	Version int64
+	Case    cases.ID
+	Reason  string
+}
+
+// RequestResume asks for payouts to be created again and leaves the decision to
+// a second person. A pause that is over is answered as one that never was.
+func (s *Service) RequestResume(ctx context.Context, tx pgx.Tx, actor identity.Actor, cmd RequestResume) (approval.Approval, error) {
+	p, err := payout.OpenPause(ctx, tx)
+	if errors.Is(err, payout.ErrNotPaused) || err == nil && p.ID != cmd.Pause {
+		return approval.Approval{}, s.authz.Missing(ctx, tx, actor, identity.PayoutsResumeRequest, payout.Pause{ID: cmd.Pause}.Resource())
+	}
+	if err != nil {
+		return approval.Approval{}, err
+	}
+	allowed, err := s.authz.Require(ctx, tx, actor, identity.PayoutsResumeRequest, p.Resource())
+	if err != nil {
+		return approval.Approval{}, err
+	}
+	if p.Version != cmd.Version {
+		return approval.Approval{}, allowed.Refuse(ErrPauseVersion)
+	}
+	if _, err := cases.Unsettled(ctx, tx, cmd.Case); errors.Is(err, cases.ErrSettled) {
+		return approval.Approval{}, allowed.Refuse(ErrCase)
+	} else if err != nil {
+		return approval.Approval{}, err
+	}
+	covered, err := Covers(ctx, tx, p.RestoredTo, p.LostUntil)
+	if err != nil {
+		return approval.Approval{}, err
+	}
+	if !covered {
+		return approval.Approval{}, allowed.Refuse(approval.EvidenceMissing)
+	}
+	at := s.now()
+	a, err := approval.Submit(ctx, tx, actor, approval.Request{
+		Action: approval.PayoutsResume, Target: p.ID.Any(), Version: p.Version,
+		Wallets: [][16]byte{}, // none, and not nil: the column takes no NULL
+		Case:    cmd.Case.Any(), Reason: cmd.Reason,
+	}, at)
+	if errors.Is(err, approval.ErrStateConflict) {
+		return approval.Approval{}, allowed.Refuse(err)
+	}
+	if err != nil {
+		return approval.Approval{}, err
+	}
+	if err := cases.Report(ctx, tx, cmd.Case, "End of the pause of payouts "+p.ID.String()+" requested: "+a.ID.String()+".", at); err != nil {
+		return approval.Approval{}, err
+	}
+	return a, allowed.Audit(ctx, tx, at)
+}
+
+// Resumable says whether a pause two people agree to end could still be ended.
+func (s *Service) Resumable(ctx context.Context, tx pgx.Tx, what approval.Agreed) error {
+	named, err := agreed(what)
+	if err != nil {
+		return err
+	}
+	p, err := payout.OpenPause(ctx, tx)
+	if errors.Is(err, payout.ErrNotPaused) {
+		return approval.TargetChanged
+	}
+	if err != nil {
+		return err
+	}
+	return stillDue(ctx, tx, p, named)
+}
+
+// Resume ends a pause two people agreed to end, in the transaction that marks
+// their approval executed. It returns an approval.Failure, having changed
+// nothing, when that is not possible.
+func (s *Service) Resume(ctx context.Context, tx pgx.Tx, actor identity.Actor, what approval.Agreed) error {
+	named, err := agreed(what)
+	if err != nil {
+		return err
+	}
+	p, err := payout.LockPause(ctx, tx)
+	if errors.Is(err, payout.ErrNotPaused) {
+		return approval.TargetChanged
+	}
+	if err != nil {
+		return err
+	}
+	allowed, err := s.authz.Require(ctx, tx, actor, identity.ApprovalsExecuteFinancial, p.Resource())
+	if err != nil {
+		return err
+	}
+	if err := stillDue(ctx, tx, p, named); err != nil {
+		return err
+	}
+	at := s.now()
+	if err := payout.EndPause(ctx, tx, p, payout.Lift{By: what.Requester, Approver: what.Decider, Approval: what.ID.Bytes()}, at); err != nil {
+		return err
+	}
+	if err := cases.Report(ctx, tx, named.about, "The pause of payouts "+p.ID.String()+" is over.", at); err != nil {
+		return err
+	}
+	return allowed.Audit(ctx, tx, at)
+}
+
+// agreement is an approved end of a pause with its identifiers read as what
+// they are.
+type agreement struct {
+	approval.Agreed
+	pause payout.PauseID
+	about cases.ID
+}
+
+func agreed(what approval.Agreed) (agreement, error) {
+	named := agreement{Agreed: what}
+	err := errors.Join(
+		named.pause.UnmarshalText([]byte(what.Target.String())),
+		named.about.UnmarshalText([]byte(what.Case.String())),
+	)
+	if err != nil {
+		return agreement{}, fmt.Errorf("approval %s: %w", what.ID, err)
+	}
+	return named, nil
+}
+
+// stillDue compares what was agreed with what is there now.
+func stillDue(ctx context.Context, tx pgx.Tx, p payout.Pause, what agreement) error {
+	if p.ID != what.pause || p.Version != what.ExpectedVersion {
+		return approval.TargetChanged
+	}
+	if _, err := cases.Unsettled(ctx, tx, what.about); errors.Is(err, cases.ErrSettled) {
+		return approval.TargetChanged
+	} else if err != nil {
+		return err
+	}
+	covered, err := Covers(ctx, tx, p.RestoredTo, p.LostUntil)
+	if err != nil {
+		return err
+	}
+	if !covered {
+		return approval.EvidenceMissing
+	}
+	return nil
+}
+```
+
+**Why this is in the settlement module.** The question "may payouts be created again" is answered by the provider's files, and `settlement` imports `payout` already. `payout` may import neither `settlement` nor `cases` (`internal/layout_test.go`).
+
+**Locks**, in order: the approval, the actor's grant, the pause (advisory, exclusive), the case (shared), the pause's row. `RequestResume` and `Resumable` lock no pause: what they read is checked again when the pause ends. A payout that is being created holds the pause's lock shared and waits for none of the others, so nothing can wait in a circle.
+
+```go
+// file: cmd/api/internal/server/payout_pause.go
+
+type payoutPauseBody struct {
+	ID               payout.PauseID `json:"id"`
+	RestoredTo       time.Time      `json:"restored_to"`
+	LostUntil        time.Time      `json:"lost_until"`
+	EvidenceComplete bool           `json:"evidence_complete"`
+	Version          int64          `json:"version"`
+	CreatedAt        time.Time      `json:"created_at"`
+}
+
+type payoutPauseResponse struct {
+	Paused bool             `json:"paused"`
+	Pause  *payoutPauseBody `json:"pause,omitzero"`
+}
+
+func toPayoutPauseResponse(s settlement.PauseState) payoutPauseResponse {
+	p := s.Pause
+	if p.ID.IsZero() {
+		return payoutPauseResponse{}
+	}
+	return payoutPauseResponse{Paused: true, Pause: &payoutPauseBody{
+		ID: p.ID, RestoredTo: p.RestoredTo, LostUntil: p.LostUntil,
+		EvidenceComplete: s.Covered, Version: p.Version, CreatedAt: p.CreatedAt,
+	}}
+}
+```
+
+**Modify**
+
+- `internal/approval/platform.go` (P6-0):
+  - `PayoutsResume Action = "payouts.resume"`, and in `platformActions` its line `PayoutsResume: {target: "payout_pause", purpose: identity.PurposeOperationsInvestigation, asks: identity.PayoutsResumeRequest}`.
+  - `EvidenceMissing Failure = "evidence_missing"`.
+  - `Agreed` gains `Requester identity.PrincipalID` and `Decider identity.PrincipalID`, with the comment *zero while the decision is being made*. `approved` returns both from the approval. They are not part of the payload and are not digested: the row holds them, and P6-0 checks at the execution that both still hold their permissions.
+  - The comment on `Request.Wallets` becomes *one or two: whose money or state the action changes; empty and not nil when it changes none*.
+- `cmd/api/internal/server`: `getPayoutPause` reads `statedPurpose` and calls `PayoutPause` of the settlement service. `createApproval` gains `payouts.resume`: it decodes that request, sets `actor.Purpose` from the body, checks `prose(reason, 3, 2000)`, calls `RequestResume` and answers 201 with `toOperationsApprovalResponse`. `apply` gains `case approval.PayoutsResume`, which returns `Resume(ctx, tx, actor, what)`, and `possible` the same with `Resumable(ctx, tx, what)`.
+- `errors.go`: `approval.EvidenceMissing` → 409 `PAYOUT_EVIDENCE_INCOMPLETE`; `settlement.ErrPauseVersion` → 412 `PRECONDITION_FAILED`; `settlement.ErrCase` → 422 `VALIDATION_FAILED`, with `invalidField("payload/case_id")` joined by the handler. None is retryable.
+- `routes.go`: one line, `a.session`.
+- `internal/identity/permissions.go`: `PayoutsPauseRead` and `PayoutsResumeRequest`, as §2 says, each `kinds: []Kind{KindWorkforce}, scope: scopeAny`; `StepUpRequestResume` (`payouts.resume.request`), which `Known()` accepts. `PayoutResume` goes, and with it its line in the three matrix tests.
+- `internal/layout_test.go`: `settlement: {identity, ledger, wallet, payout, approval, cases}`.
+- `db/roles.sql`: the role `atlas_payout_owner`, as P1-1 added `atlas_ledger_owner`: `CREATE ROLE atlas_payout_owner NOLOGIN;` inside a `DO` block of its own, and `GRANT atlas_payout_owner TO atlas_migration WITH INHERIT FALSE, SET TRUE;`. It is there and not in the migration because the migration role may not create roles (R2-2 test 23). `dbctl bootstrap` runs that file, so it is run once before this migration on a database that exists already. The role gets no password, no line in `db/database.sql` and no setting.
+- `db/db_test.go`, beside `TestRolePrivileges`: `TestThePayoutOwnerHoldsOnlyWhatItsFunctionsUse` — `atlas_payout_owner` cannot log in, is no superuser, may create no role and no database and bypasses no row security; it is a member of no role; its only member is `atlas_migration`, with `inherit_option = false` and `set_option = true`; it owns `atlas_payout.lift_pause` and nothing else; by the catalogue it holds, in all `atlas_%` schemas, `USAGE` on `atlas_payout`, `SELECT` on `pause_id`, `version` and `lifted_at` and `UPDATE` on `lifted_at`, `lifted_by`, `approved_by` and `approval_id` of `pauses`, and nothing more, `CREATE` included. After `SET ROLE atlas_payout_owner` an `UPDATE` of `lost_until` fails with `42501`.
+- `db/db_test.go` `TestRolePrivileges`: `UPDATE` on `restored_to`, `lost_until` and `version` of `pauses` for `atlas_worker`, and on nothing else there; `EXECUTE` on `atlas_payout.lift_pause` for `atlas_api` and no other login role; `atlas_api` still has `SELECT` alone on `pauses`.
+- [PLAN-PRODUCT](../PLAN-PRODUCT.md) §8: one row. PRD: nothing about a pause of payouts. Contract: no operation shows one. `getPayoutPause` is added at a path chosen by the plan; the owner may decide otherwise.
+- `docs/runbooks/PAYOUTS.md`, what to do after a restore. Step 6 becomes:
+
+  6. Open a case, or use one that an exception of the run has opened (P6-2), and note in it which lost payments were found and whose they were. `getPayoutPause` says that the evidence is complete and gives the version. One person asks for the end of the pause with that version and the case. Another one, who may decide, reads the exceptions and approves. A member of `operations` carries it out. `atlas.payout.paused` falls to 0 at the worker's next measure.
+
+  The condition `atlas.payout.paused` at 1 stays among those that need a person.
+- `docs/runbooks/SETTLEMENT.md`: "`PAYOUTS.md`, step 6" stays true as it stands.
+
+**What this slice removes.** Search for each name afterwards; none may be left.
+
+| Gone | From |
+|---|---|
+| the command `dbctl resume-payouts` with its three flags, and its call of `settlement.Covers` | P4-6, P5-4 |
+| the task `payout:resume` | P4-6 |
+| the permission `payout.resume`: `identity.PayoutResume`, its catalogue row, its lines in the matrix tests | P4-6 |
+| `payout.Resume`, the fields `Lift.Evidence` and the regular expression `evidence`, `ErrTwoPeople`, `ErrEvidence` | P4-6 |
+| `identity.ActiveStaff`, which had no other caller; the grant on `atlas_identity.principals` stays, because P4-8 reads it | P4-6 |
+| `settlement.ErrNotCovered`, which only the command returned | P5-4 |
+| the tests `TestResumePayoutsCommand` and `TestResumePayoutsNeedsTheFiles` | P4-6 test 38, P5-4 test 32 |
+| `TestAPauseIsLiftedByTwoMembersOfStaff`: tests 1 and 3 below stand for it | P4-6 test 36 |
+
+`TestPausingTwiceLeavesOnePause` stays and also expects version 2. `TestTheAPICannotEndAPause` stays, with the two new columns: `INSERT`, `UPDATE` of each column and `DELETE` are `42501` still. The tests of P4-6 that lift a pause on their way to something else (34 and 37) do so through a test helper beside each: as `atlas_api`, in one transaction, a row in `approvals`, then `payout.LockPause` and `payout.EndPause`. The column `pauses.evidence` stays for the rows the command wrote.
+
+**Tests first**
+
+`internal/settlement` (real database; a pause from `2027-01-14T10:05:00Z` until `2027-01-14T12:00:00Z`, and settled batches that cover it in both currencies unless the test says otherwise; O is `operations`, F1 and F2 are `finance_operator`, R is `risk_analyst`):
+
+1. `TestTwoPeopleEndAPause` — O asks, R approves, O executes: the pause has `lifted_at` from the clock, `lifted_by` O, `approved_by` R, the approval, and no `evidence`; the approval reads `executed`; the case has two notes of the system and is still open; there is one `allowed` entry on the pause for the request and one for the execution, and one on the approval for each step after the request. Before the execution `payout.Create` is `ErrPaused`; after it the same call makes a payout, and `atlas.payout.paused` is 0.
+2. `TestAskingToResumeFollowsTheRole` — `operations` and `finance_operator` with the purpose and the step-up; each of the other five workforce roles, each missing piece, a customer and a merchant administrator: refused, no approval is stored.
+3. `TestWhoAskedForPayoutsCannotAgreeToThem` — F1 asks and decides, which that role may do for others: denied, `maker_checker_same_principal`, the approval is `pending` and the pause open. F2 decides it. O and R as the maker and the checker of the same request: R cannot ask, O cannot decide.
+4. `TestMissingEvidenceKeepsThePause` — table: no USD batch; a gap of a minute in the NGN ones; a batch that is not settled. The request is refused with `EvidenceMissing` and nothing is stored. Then, with full cover, a request is stored, and as the migration role a batch's `settled_at` and `journal_id` are set to `NULL`: a yes is refused with `EvidenceMissing` and the request stays `pending`. The batch is set back, the yes is recorded, the batch is unsettled again: the execution ends the approval as `execution_failed`, `evidence_missing`. The pause is open, at version 1, after each.
+5. `TestAWiderPauseNeedsANewRequest` — asked and approved at version 1; `PauseAfterRestore` with a restore point an hour earlier; version 2: the execution ends `execution_failed`, `target_state_changed`. Before the decision instead: a yes is refused with `TargetChanged`. A request that says 1 is `ErrPauseVersion`; one that says 2 is `EvidenceMissing` until a file for the new hour is settled, and then accepted.
+6. `TestAWiderPauseRacesItsEnd` — an execution and `PauseAfterRestore` at a barrier, 50 rounds: payouts are paused when both have ended. Either the first pause was lifted and a second is open, or the first is open at version 2 and the approval reads `target_state_changed`.
+7. `TestTwoExecutionsEndAPauseOnce` — two people decide at a barrier: one yes is recorded, the other is `ErrVersionMismatch` or `ErrStateConflict`. Eight executions under eight keys: one `executed`, one `allowed` entry on the pause, `lifted_at` is written once.
+8. `TestResumeRequestIsRefused` — table: no pause, and another pause's identifier (the concealed `*identity.DeniedError`); a resolved case and an unknown one (`ErrCase`); a request that is open already (`approval.ErrStateConflict`). The case is resolved after the approval: the execution ends as `target_state_changed`.
+
+`internal/payout`:
+
+9. `TestLiftPauseRefusesWhatItMust` — as `atlas_api`, `lift_pause` with another version, for a pause that is over, for one that does not exist, and with each argument `NULL`: false, and the row is what it was. With one person twice `23514`; with an approval that does not exist `23503`; with an approval that ended another pause `23505`. As `atlas_worker` it is `42501`, and so is an `UPDATE` of `lifted_at`, `lifted_by`, `approved_by`, `evidence` or `approval_id`. A row lifted by `dbctl` before this slice, with evidence and no approval, is still valid; one with both, and one with neither, is `23514`.
+
+`cmd/api/internal/server`:
+
+10. `TestThePauseIsShownToTheWorkforce` — without a pause `{"paused":false}` and nothing else; with one the literal body, `evidence_complete` false and, once the files are settled, true. The four roles of §2 are answered; the other three, a customer and a merchant administrator are refused; without `X-Atlas-Purpose` refused.
+11. `TestResumePayoutsOverHTTP` — from `POST /v1/external-transfers` answered `PAYOUTS_PAUSED`, through the request, the decision and the execution, to 202 for the same payout under a new key. The answer of the request validates against `OperationsApproval` and not against `Approval`, and its payload has no amount and no wallet. `payload` with `wallet_id`, and without `case_id`: 422. A merchant who sends `payouts.resume` is refused. An uncovered interval is 409 `PAYOUT_EVIDENCE_INCOMPLETE`, a stale version 412.
+12. The conformance suite gains `getPayoutPause` and the fourth request of `createApproval`.
+
+**Steps**
+
+1. Contract; `task contracts` reports no error.
+2. `db/roles.sql`; the three migrations; test 9 and the two of `db/db_test.go`.
+3. `pause.go`, `platform.go`, `resume.go`; tests 1 to 8.
+4. The edge, tests 10 to 12.
+5. Remove what the table above names. The runbooks.
+6. `task test:db:repeat PKG=./internal/settlement RUN='TestAWiderPauseRacesItsEnd|TestTwoExecutionsEndAPauseOnce' COUNT=20`.
+
+**Accept** `task check`; `task test:db`; the repeat of step 6; `task db:drill`; `git grep -n -e 'resume-payouts' -e 'payout:resume' -e 'payout\.resume' -e 'ActiveStaff'` finds nothing outside `docs/engineering/audit/` and the migration that deletes the permission.
+
+**Do not** add a pause a person can begin, a pause of transfers or of one organization, an end that comes by itself when the files are there, a command that ends one, a grant of `UPDATE` on `pauses` to the API, or a list of old pauses. Do not check the evidence in the browser.
+
+**Commit** `payout: end the pause after a restore by two people`
 
 ---
 
@@ -9161,6 +9811,9 @@ This is a large slice. If the pull request passes 2,000 changed lines, split it 
 - **An entry with a wrong clock lands in a sealed day.** A server whose clock is behind by more than ten minutes writes entries that verification reports as `unexpected`. That is a true finding about the server, and it looks like an attack until somebody has read the entries.
 - **An outage at the provider opens a case for every payout in it.** 500 a minute, each with its own case. One case for an outage would be kinder to the person and would lose the rule "one case for one source". `atlas.cases.opened` and the gauge of ages show it first.
 - **The API's role can bring any inquiry forward.** It does so through `atlas_payout.request_inquiry` and in no other way. A compromised API process could call it for many payouts at once and as often as it likes, because the minute between two requests is the API's own rule. It cannot postpone an inquiry, change a status or an outcome, or touch a hold that is committed. The loop takes 16 at a time, so the provider sees no more than the loop's own rate.
-- **A function with more rights than its caller is new outside the ledger.** `request_inquiry` runs as `atlas_payout_owner`, which may read three columns of `payouts` and write two. So the most a mistake in it could do is move the time of an inquiry, or clear it, and `payouts_open_check` refuses to clear it for a payout without an outcome. A right granted to that role later widens the function too: the test of the role's rights is what notices.
+- **Functions with more rights than their caller are new outside the ledger.** `request_inquiry` and `lift_pause` run as `atlas_payout_owner`, which may read three columns of `payouts` and write two, and read three columns of `pauses` and write four. So the most a mistake in the first could do is move the time of an inquiry, or clear it, and `payouts_open_check` refuses to clear it for a payout without an outcome. The most a mistake in the second could do is end a pause, which is what it is for, or rewrite how an old one ended. A right granted to that role later widens both functions: the test of the role's rights is what notices.
+- **A compromised API process can end a pause alone.** `lift_pause` believes its caller about the two people, and the foreign key asks only that the approval exists. The same process can write approvals. What it gains is what D-43 is there to prevent: a customer who repeats a lost payout is paid twice. The pause then names an approval without a decision in the audit trail. No check looks for that, as P6-8 does for reversals: there is one pause for each restore, and the people who restored the system are looking.
+- **Two people can end a pause without having read the exceptions.** Atlas checks that the files are settled. It does not check that a run was started, or that anybody told the customers. The runbook and the case are where that is written down.
+- **The pause waits for the provider.** A provider that writes one file a day keeps payouts paused until the next one arrives, for every organization. That is D-43's choice: not to pay is an annoyance, and to pay twice is a loss.
 - **The person who asks for a reversal does not see the amount first.** No operation shows the workforce a transfer's amount or the masked names of its two owners. The effect is on the screen as soon as the request exists, and both the second person and the one who carries it out see it before anything moves.
 - **The operations screens are many, and most of their rules are the server's.** A screen that offers what the server refuses is an annoyance. A server that allows what the screen hides is a breach: P6-9 test 14 is the one that matters.

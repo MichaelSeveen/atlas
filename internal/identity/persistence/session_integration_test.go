@@ -98,7 +98,9 @@ func TestSessionStoreRealPostgresOIDCRevocationAndAuthorityInvalidation(t *testi
 	for range 2 {
 		go func() {
 			defer claimWait.Done()
-			result, claimErr := store.ClaimStepUp(ctx, stepUpClaim)
+			result, claimErr := settled(func() (identity.StepUpClaimResult, error) {
+				return store.ClaimStepUp(ctx, stepUpClaim)
+			})
 			claims <- claimResult{result: result, err: claimErr}
 		}()
 	}
@@ -233,7 +235,9 @@ WHERE membership_id = 'mem_01JAT1AS00000000000001'`); err != nil {
 	for range 2 {
 		go func() {
 			defer wait.Done()
-			revokeResult, revokeErr := store.RevokeAll(ctx, revokeAll)
+			revokeResult, revokeErr := settled(func() (identity.RevocationResult, error) {
+				return store.RevokeAll(ctx, revokeAll)
+			})
 			results <- concurrentResult{result: revokeResult, err: revokeErr}
 		}()
 	}
@@ -313,7 +317,9 @@ WHERE principal_role_id = 'prr_01JAT1AS00000000000001'`,
 	for range 2 {
 		go func() {
 			defer adminWait.Done()
-			result, revokeErr := store.RevokeForSecurity(ctx, adminCommand)
+			result, revokeErr := settled(func() (identity.AdminRevocationResult, error) {
+				return store.RevokeForSecurity(ctx, adminCommand)
+			})
 			adminResults <- adminConcurrentResult{result: result, err: revokeErr}
 		}()
 	}

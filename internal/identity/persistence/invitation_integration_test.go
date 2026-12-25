@@ -140,7 +140,9 @@ INSERT INTO atlas_identity.memberships (
 	for _, command := range []identity.CreateInvitationCommand{first, second} {
 		go func(value identity.CreateInvitationCommand) {
 			defer wait.Done()
-			result, callErr := invitationStore.CreateInvitation(ctx, value)
+			result, callErr := settled(func() (identity.CreateInvitationStoreResult, error) {
+				return invitationStore.CreateInvitation(ctx, value)
+			})
 			outcomes <- outcome{result: result, err: callErr}
 		}(command)
 	}
@@ -285,7 +287,9 @@ INSERT INTO atlas_identity.memberships (
 	for range 2 {
 		go func() {
 			defer wait.Done()
-			result, callErr := invitationStore.AcceptInvitation(ctx, acceptCommand)
+			result, callErr := settled(func() (identity.AcceptInvitationStoreResult, error) {
+				return invitationStore.AcceptInvitation(ctx, acceptCommand)
+			})
 			acceptanceOutcomes <- acceptanceOutcome{result: result, err: callErr}
 		}()
 	}

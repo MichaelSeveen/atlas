@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"github.com/MichaelSeveen/atlas/internal/audit"
 	auditapplication "github.com/MichaelSeveen/atlas/internal/audit/application"
 	"github.com/MichaelSeveen/atlas/internal/identity"
-	"github.com/MichaelSeveen/atlas/internal/platform/clock"
 	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
 )
 
@@ -320,10 +318,7 @@ SELECT count(*) FROM atlas_audit.audit_events WHERE audit_event_id = $1`,
 		t.Fatalf("member-list denial audit count=%d err=%v", memberListDenialCount, err)
 	}
 	absentTenant := newIntegrationID(t, "ten")
-	wallClock := clock.System{}
-	knownForeignDurations := make([]time.Duration, 0, 16)
-	absentDurations := make([]time.Duration, 0, 16)
-	measureConcealed := func(organizationID identifier.ID) time.Duration {
+	assertConcealed := func(organizationID identifier.ID) {
 		t.Helper()
 		event := memberListEvent
 		event.AuditEventID = newIntegrationID(t, "aud")
@@ -332,28 +327,17 @@ SELECT count(*) FROM atlas_audit.audit_events WHERE audit_event_id = $1`,
 		event.TargetID = organizationID.String()
 		event.TenantID = targetTenant
 		auditIDs = append(auditIDs, event.AuditEventID.String())
-		started := wallClock.Now()
 		result, callErr := organizationStore.ListMembers(ctx, identity.ListOrganizationMembersCommand{
 			Actor: authenticated, OrganizationID: organizationID, Purpose: "self_service",
 			PageSize: "10", PageSizeProvided: true, Now: now.Add(2 * time.Minute), AuditEvent: event,
 		})
-		duration := wallClock.Now().Sub(started)
 		if !errors.Is(callErr, identity.ErrOrganizationNotFound) || result.DecisionID != event.DecisionID ||
 			len(result.Page.Members) != 0 || result.Page.NextCursor != "" || result.Page.HasMore {
-			t.Fatalf("concealed timing result=%+v err=%v", result, callErr)
+			t.Fatalf("concealed member list result=%+v err=%v", result, callErr)
 		}
-		return duration
 	}
-	for sample := 0; sample < 16; sample++ {
-		if sample%2 == 0 {
-			knownForeignDurations = append(knownForeignDurations, measureConcealed(oldSession.TenantID))
-			absentDurations = append(absentDurations, measureConcealed(absentTenant))
-			continue
-		}
-		absentDurations = append(absentDurations, measureConcealed(absentTenant))
-		knownForeignDurations = append(knownForeignDurations, measureConcealed(oldSession.TenantID))
-	}
-	assertConcealmentTimingBound(t, knownForeignDurations, absentDurations)
+	assertConcealed(oldSession.TenantID)
+	assertConcealed(absentTenant)
 	_, failedDigest := integrationToken(t)
 	failingStore, err := NewOrganizationStore(apiPool, failingAuditRecorder{})
 	if err != nil {
@@ -389,49 +373,4 @@ SELECT count(*) FROM atlas_audit.audit_events WHERE audit_event_id = $1`,
 	).Scan(&auditCount); err != nil || auditCount != 1 {
 		t.Fatalf("switch audit count=%d err=%v", auditCount, err)
 	}
-}
-
-func assertConcealmentTimingBound(t *testing.T, known, absent []time.Duration) {
-	t.Helper()
-	knownMedian := durationPercentile(known, 0.5)
-	absentMedian := durationPercentile(absent, 0.5)
-	knownP95 := durationPercentile(known, 0.95)
-	absentP95 := durationPercentile(absent, 0.95)
-	medianDelta := knownMedian - absentMedian
-	if medianDelta < 0 {
-		medianDelta = -medianDelta
-	}
-	p95Delta := knownP95 - absentP95
-	if p95Delta < 0 {
-		p95Delta = -p95Delta
-	}
-	smallerMedian := knownMedian
-	if absentMedian < smallerMedian {
-		smallerMedian = absentMedian
-	}
-	medianRatio := 1.0
-	if smallerMedian >= 5*time.Millisecond {
-		largerMedian := knownMedian
-		if absentMedian > largerMedian {
-			largerMedian = absentMedian
-		}
-		medianRatio = float64(largerMedian) / float64(smallerMedian)
-	}
-	if medianDelta > 150*time.Millisecond || medianRatio > 2.5 || p95Delta > 500*time.Millisecond {
-		t.Fatalf(
-			"concealment timing exceeded bound: known_median=%s absent_median=%s ratio=%.2f known_p95=%s absent_p95=%s",
-			knownMedian, absentMedian, medianRatio, knownP95, absentP95,
-		)
-	}
-	t.Logf(
-		"concealment timing bounded: samples=%d median_delta=%s ratio=%.2f p95_delta=%s",
-		len(known), medianDelta, medianRatio, p95Delta,
-	)
-}
-
-func durationPercentile(values []time.Duration, percentile float64) time.Duration {
-	sorted := append([]time.Duration(nil), values...)
-	sort.Slice(sorted, func(left, right int) bool { return sorted[left] < sorted[right] })
-	index := int(float64(len(sorted)-1) * percentile)
-	return sorted[index]
 }

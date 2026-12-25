@@ -238,7 +238,9 @@ INSERT INTO atlas_identity.sessions (
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			result, callErr := store.RevokeMember(ctx, command)
+			result, callErr := settled(func() (identity.RevokeOrganizationMemberResult, error) {
+				return store.RevokeMember(ctx, command)
+			})
 			results <- callResult{result: result, err: callErr}
 		}()
 	}
@@ -352,12 +354,16 @@ WHERE audit_event_id = $1`, command.AuditEvent.AuditEventID.String()).Scan(&succ
 	raceResults := make(chan mutationRaceResult, 2)
 	go func() {
 		<-raceStarted
-		_, revokeErr := store.RevokeMember(ctx, raceRevoke)
+		_, revokeErr := settled(func() (identity.RevokeOrganizationMemberResult, error) {
+			return store.RevokeMember(ctx, raceRevoke)
+		})
 		raceResults <- mutationRaceResult{mutation: "revoke", err: revokeErr}
 	}()
 	go func() {
 		<-raceStarted
-		_, roleErr := store.UpdateMemberRole(ctx, raceRoleChange)
+		_, roleErr := settled(func() (identity.UpdateOrganizationMemberRoleResult, error) {
+			return store.UpdateMemberRole(ctx, raceRoleChange)
+		})
 		raceResults <- mutationRaceResult{mutation: "role", err: roleErr}
 	}()
 	close(raceStarted)

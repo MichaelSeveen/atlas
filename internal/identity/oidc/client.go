@@ -13,10 +13,11 @@ import (
 	coreoidc "github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"github.com/MichaelSeveen/atlas/internal/identity"
-	"github.com/MichaelSeveen/atlas/internal/platform/clock"
 	"go.opentelemetry.io/otel/attribute"
 	metricapi "go.opentelemetry.io/otel/metric"
+
+	"github.com/MichaelSeveen/atlas/internal/identity"
+	"github.com/MichaelSeveen/atlas/internal/platform/clock"
 )
 
 type PopulationConfig struct {

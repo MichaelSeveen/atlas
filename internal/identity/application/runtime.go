@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 
+	metricapi "go.opentelemetry.io/otel/metric"
+
 	auditapplication "github.com/MichaelSeveen/atlas/internal/audit/application"
 	"github.com/MichaelSeveen/atlas/internal/identity"
 	oidcclient "github.com/MichaelSeveen/atlas/internal/identity/oidc"
@@ -14,7 +16,6 @@ import (
 	identityratelimit "github.com/MichaelSeveen/atlas/internal/identity/ratelimit"
 	"github.com/MichaelSeveen/atlas/internal/platform/database"
 	"github.com/MichaelSeveen/atlas/internal/platform/environment"
-	metricapi "go.opentelemetry.io/otel/metric"
 )
 
 // NewRuntime composes the bounded PostgreSQL store, synthetic OIDC providers,

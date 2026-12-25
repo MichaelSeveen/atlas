@@ -8,12 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	"github.com/MichaelSeveen/atlas/internal/identity"
 	"github.com/MichaelSeveen/atlas/internal/operations"
 	"github.com/MichaelSeveen/atlas/internal/platform/clock"
 	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 type approvalHTTPIdentity struct {

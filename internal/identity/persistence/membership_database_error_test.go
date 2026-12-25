@@ -4,8 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/MichaelSeveen/atlas/internal/identity"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/MichaelSeveen/atlas/internal/identity"
 )
 
 func TestMembershipMutationDatabaseErrorsClassifyTransientContention(t *testing.T) {

@@ -14,13 +14,14 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	"github.com/MichaelSeveen/atlas/internal/audit"
 	"github.com/MichaelSeveen/atlas/internal/identity"
 	"github.com/MichaelSeveen/atlas/internal/platform/clock"
 	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
-	"go.opentelemetry.io/otel/attribute"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 func TestIdentityBFFLoginCookieCurrentPrincipalAndLogoutContract(t *testing.T) {

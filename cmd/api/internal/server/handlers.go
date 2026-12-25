@@ -6,25 +6,27 @@ import (
 	"strings"
 )
 
-var foundationRoutes = []string{"/health/live", "/health/ready", "/version"}
-var identityRoutes = []string{
-	"/v1/me",
-	"/v1/auth/login",
-	"/v1/auth/callback",
-	"/v1/logout",
-	"/v1/sessions",
-	"/v1/sessions/{session_id}",
-	"/v1/sessions/revoke-all",
-	"/v1/security/sessions/{session_id}/revocations",
-	"/v1/step-up/challenges",
-	"/v1/me/active-organization",
-	"/v1/organizations",
-	"/v1/organizations/{organization_id}/members",
-	"/v1/organizations/{organization_id}/members/{member_id}",
-	"/v1/organizations/{organization_id}/invitations",
-	"/v1/organization-invitations/{invitation_id}/authentication",
-	"/v1/organization-invitations/{invitation_id}/acceptance",
-}
+var (
+	foundationRoutes = []string{"/health/live", "/health/ready", "/version"}
+	identityRoutes   = []string{
+		"/v1/me",
+		"/v1/auth/login",
+		"/v1/auth/callback",
+		"/v1/logout",
+		"/v1/sessions",
+		"/v1/sessions/{session_id}",
+		"/v1/sessions/revoke-all",
+		"/v1/security/sessions/{session_id}/revocations",
+		"/v1/step-up/challenges",
+		"/v1/me/active-organization",
+		"/v1/organizations",
+		"/v1/organizations/{organization_id}/members",
+		"/v1/organizations/{organization_id}/members/{member_id}",
+		"/v1/organizations/{organization_id}/invitations",
+		"/v1/organization-invitations/{invitation_id}/authentication",
+		"/v1/organization-invitations/{invitation_id}/acceptance",
+	}
+)
 
 var approvalRoutes = []string{
 	"/v1/approvals",

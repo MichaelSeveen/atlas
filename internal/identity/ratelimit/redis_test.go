@@ -8,9 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"github.com/MichaelSeveen/atlas/internal/identity"
 	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
-	"github.com/redis/go-redis/v9"
 )
 
 func TestRealRedisEnforcesCredentialTenantAndNetworkDimensions(t *testing.T) {

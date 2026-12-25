@@ -7,11 +7,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/MichaelSeveen/atlas/internal/platform/logging"
 	"go.opentelemetry.io/otel/attribute"
 	metricapi "go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	traceapi "go.opentelemetry.io/otel/trace"
+
+	"github.com/MichaelSeveen/atlas/internal/platform/logging"
 )
 
 type traceContext struct {

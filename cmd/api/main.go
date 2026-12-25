@@ -11,6 +11,10 @@ import (
 	"syscall"
 	"time"
 
+	metricapi "go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/propagation"
+	traceapi "go.opentelemetry.io/otel/trace"
+
 	"github.com/MichaelSeveen/atlas/cmd/api/internal/server"
 	"github.com/MichaelSeveen/atlas/internal/identity"
 	identityapplication "github.com/MichaelSeveen/atlas/internal/identity/application"
@@ -20,9 +24,6 @@ import (
 	"github.com/MichaelSeveen/atlas/internal/platform/environment"
 	"github.com/MichaelSeveen/atlas/internal/platform/logging"
 	"github.com/MichaelSeveen/atlas/internal/platform/telemetry"
-	metricapi "go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/propagation"
-	traceapi "go.opentelemetry.io/otel/trace"
 )
 
 var (

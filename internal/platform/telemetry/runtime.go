@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MichaelSeveen/atlas/internal/platform/environment"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
@@ -23,6 +22,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	traceapi "go.opentelemetry.io/otel/trace"
+
+	"github.com/MichaelSeveen/atlas/internal/platform/environment"
 )
 
 type Config struct {

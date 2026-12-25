@@ -17,11 +17,12 @@ import (
 	jose "github.com/go-jose/go-jose/v4"
 	"golang.org/x/oauth2"
 
-	"github.com/MichaelSeveen/atlas/internal/identity"
-	"github.com/MichaelSeveen/atlas/internal/platform/clock"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/MichaelSeveen/atlas/internal/identity"
+	"github.com/MichaelSeveen/atlas/internal/platform/clock"
 )
 
 func TestAuthorizationCodeFlowValidatesDiscoveryPKCENonceAndTokenClaims(t *testing.T) {

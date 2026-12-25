@@ -5,7 +5,11 @@ on:
     - cron: '17 4 * * 1'          # Mondays 04:17 UTC
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/scheduled.yml']   # a change to this file is proven on the push that makes it
+    # A change to this file, or to an image it builds and scans, is proven on the push that makes it.
+    paths:
+      - .github/workflows/scheduled.yml
+      - deploy/local/Containerfile.backend
+      - apps/web/Containerfile
 permissions:
   contents: read
 

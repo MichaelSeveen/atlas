@@ -1,7 +1,5 @@
-# Ownership map for solo synthetic mode under ADR 0012. MichaelSeveen is the
-# accountable owner; self-review is not represented as independent approval.
-# A superseding ADR and genuine second maintainer are required before enabling
-# independent code-owner approval or crossing a policy revalidation trigger.
+# One maintainer owns everything. A second maintainer is needed before
+# code-owner approval can mean an independent review.
 * @MichaelSeveen
 
 # Canonical API/event contracts and compatibility controls.

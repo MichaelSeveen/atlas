@@ -1,15 +1,15 @@
 # Remediation plan
 
-Thirty-eight work packages that take the repository from its audited state to a small, conforming base the product can be built on. Findings are in [AUDIT.md](AUDIT.md); decisions marked **D-nn** are in [README.md](README.md); how to execute a work package is in `.agents/skills/atlas-house-rules/references/workflow.md`.
+Thirty-nine work packages that take the repository from its audited state to a small, conforming base the product can be built on. Findings are in [AUDIT.md](AUDIT.md); decisions marked **D-nn** are in [DECISIONS.md](../DECISIONS.md); how to execute a work package is in `.agents/skills/atlas-house-rules/references/workflow.md`.
 
-Nothing here has been executed. Every work package ends in commands whose output is the proof.
+**R0 and R1 are done**, except the release fix in R1-4; [remediation/R1.md](remediation/R1.md) is the record, with commits, and lists the settings that are the owner's. **Work starts at R2-1.** Every work package ends in commands whose output is the proof.
 
 ## 1. Stages
 
 | Stage | Purpose | Packages | Detail |
 |---|---|---|---|
-| R0 | Make the build honest and patched, under the current process | 4 | [remediation/R0.md](remediation/R0.md) |
-| R1 | Replace the process: gates, scripts, CI, docs, contract; a current frontend runtime | 8 | [remediation/R1.md](remediation/R1.md) |
+| R0 | Make the build honest and patched | 4, done | [remediation/R1.md](remediation/R1.md) |
+| R1 | Replace the process: gates, scripts, CI, docs, contract; a current frontend runtime | 8, done but the release fix | [remediation/R1.md](remediation/R1.md) |
 | R2 | Platform kernel every module stands on | 9 | [remediation/R2.md](remediation/R2.md) |
 | R3 | HTTP edge | 6 | [remediation/R3.md](remediation/R3.md) |
 | R4 | Identity brought into house shape | 8 | [remediation/R4.md](remediation/R4.md) |
@@ -17,24 +17,13 @@ Nothing here has been executed. Every work package ends in commands whose output
 
 ## 2. Order
 
-Before the first package, the owner commits this folder and `.agents/` as one commit that changes nothing else (decision D-16), on the branch the audit was made on, `codex/phase-01-plan`, and pushes that branch. A session in a fresh clone or worktree sees only tracked files, and R0-1 is cut from that tip, which carries two commits `main` does not have yet ([R0](remediation/R0.md), "Where R0 starts").
+Rows 1 to 12 are done. Later packages still name them under **Needs**: read that as satisfied. All of it is on `codex/phase-01-plan`, which the owner pushes and merges as one pull request before R2-1 starts ([R1](remediation/R1.md), "Owner's settings").
 
 Run top to bottom. A package starts only when everything in **Needs** is merged. "∥" marks work that can run in a separate session at the same time because it touches different files.
 
 | # | Package | Needs | Size | Notes |
 |---|---|---|---|---|
-| 1 | R0-1 Upgrade toolchain and vulnerable modules | D-03 | S | CI is red until this lands |
-| 2 | R0-2 Run the database tests in CI | R0-1 | S | first time the SQL is executed by CI |
-| 3 | R0-3 Unblock dependency updates and turn on alerts | R0-1 | S | ∥ with R0-2 |
-| 4 | R0-4 Publish code-scanning results | R0-1 | S | ∥ with R0-2 |
-| 5 | R1-1 ADR 0018 and new AGENTS.md | D-01, D-02, D-09, D-12, D-13 | S | documents only; **R1-1, R1-2 and R1-3 are one pull request with four commits** |
-| 6 | R1-2 Delete policy tests and the architecture checker | R1-1 | M | second commit: the deleted tests assert on the text R1-1 replaces |
-| 7 | R1-3 Task runner, linter, new CI | R1-1, R1-2 | M | third commit, then a fourth that only formats the tree; owner renames required checks at merge |
-| 8 | R1-4 Weekly scheduled workflow, release fix | R1-3 | S | |
-| 9 | R1-5 Slim the local stack | R1-3, D-04 | S | ∥ with R1-4 |
-| 10 | R1-6 Collapse docs | R1-3 | S | ∥ with R1-4 |
-| 11 | R1-7 Contract = implemented surface | R1-3, D-11 | S | ∥ with R1-4 |
-| 12 | R1-8 Upgrade Bun | R1-3, D-23 | S | ∥ with R1-4; the owner has to allow two downloads |
+| 1–12 | R0-1 … R0-4, R1-1 … R1-8 | | | **done**, on the branch ([R1](remediation/R1.md)). Open: the release fix of R1-4, which needs the first green run on GitHub and blocks nothing but a release |
 | 13 | R2-1 `pg` | R1-3, D-08 | S | adds the throwaway test stack (`compose.test.yaml`) and the first half of the test harness |
 | 14 | R2-2 `pgtest` and the migration runner | R2-1, R1-5, R1-6 | L | three pull requests (A runner, B harness, C tooling); deletes the shell tooling |
 | 15 | R2-3 Typed identifiers | R2-2, D-07 | S | also makes seeded identifiers canonical |
@@ -77,7 +66,6 @@ Size: S is under about 300 changed lines, M under about 1,000, L more. A package
 4. **The legacy route adapter.** R3-1 moves every route onto `http.ServeMux`; untouched handlers are registered through `legacy(...)`. Each R4 package converts its routes to house-shape handlers and removes their `legacy` lines. R4-6 converts the last of them and deletes the adapter.
 5. **Schema changes before R4-7 are new numbered migration files.** R4-7 replaces the whole set once (decision D-19). After tag `v0.1.0` migrations are append-only.
 6. **Findings marked D in the audit are tested before they are fixed.** If the failing test cannot be written, the finding is closed as not reproduced, in the pull request.
-7. **Until R1-3 merges, a push that touches a watched path must carry the six attestation lines** the solo-maintainer gate checks, in at least one commit message of that push. The watched paths are listed in `.github/solo-maintainer-policy.json`: `.github/`, `deploy/`, `db/migrations/`, the contracts, `internal/identity/`, `internal/authorization/`, `internal/ledger/`, `internal/platform/secret/`, two verification scripts and the supply-chain lock file. They are the owner's attestations: the owner adds or approves them. R1-3 removes the gate.
 
 ## 4. Format of a work package
 
@@ -107,7 +95,7 @@ Stop and report instead of improvising if the package and the repository disagre
 When "Accept" passes, show the output and stop. Do not commit or push.
 ```
 
-The owner commits and pushes. Where a package's **Accept** names a result only CI can give, it is read after that push, and from R1-3 on once the pull request is open: the workflow that package installs runs for a pull request and for `main`, not for a branch that has neither. The session's own work ends when the local commands pass.
+The owner commits and pushes. Where a package's **Accept** names a result only CI can give, it is read once the pull request is open: `ci.yml` runs for a pull request and for `main`, not for a branch that has neither. The session's own work ends when the local commands pass.
 
 Review the diff against `workflow.md` §5 before merging. A second session with the `/code-review` skill is a cheap independent read.
 
@@ -115,17 +103,17 @@ Review the diff against `workflow.md` §5 before merging. A second session with 
 
 Remediation is finished when all of these are true on `main`:
 
-| Measure | Now | Target |
-|---|---|---|
-| Reachable vulnerabilities (govulncheck) | 31 | 0 |
-| Database tests skipped in CI | all | 0 |
-| Tests that assert on repository text | 59 | 0 |
-| PowerShell scripts | 58 | 0 |
-| Evidence files in the working tree | 136 | 0 (archived under tag `archive/process-v1`) |
-| Production Go lines | 18,813 | about 9,500, with more behaviour covered |
-| Operations with a contract-conformance test | 0 of 30 | all |
-| Operations that write an access-log line | 16 of 30 | all |
-| Idempotency tables | 11 | 1 |
-| `legacy` routes, lint exclusions | — | 0 |
-| Open audit findings of severity High or Critical | 30 | 0 |
-| `task check` warm | n/a | under 60 s |
+| Measure | At the audit | On 2026-12-25 | Target |
+|---|---|---|---|
+| Reachable vulnerabilities (govulncheck) | 31 | 0 | 0 |
+| Database tests skipped in CI | all | 0 as written; no run on GitHub yet | 0 |
+| Tests that assert on repository text | 59 | the policy tests are deleted (`c4b0c86`); not recounted | 0 |
+| PowerShell scripts | 58 | 0 | 0 |
+| Evidence files in the working tree | 136 | 0 | 0 (archived under tag `archive/process-v1`) |
+| Production Go lines | 18,813 | 18,088 | about 9,500, with more behaviour covered |
+| Operations with a contract-conformance test | 0 of 30 | 0 of 30 | all |
+| Operations that write an access-log line | 16 of 30 | 16 of 30 | all |
+| Idempotency tables | 11 | 11 | 1 |
+| `legacy` routes, lint exclusions | — | — | 0 |
+| Open audit findings of severity High or Critical | 30 | not recounted | 0 |
+| `task check` warm | n/a | 94 s, with other work running on the machine | under 60 s |

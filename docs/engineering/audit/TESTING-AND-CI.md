@@ -432,7 +432,7 @@ jobs:
       - run: go tool -modfile=tools/task/go.mod task test:db
 ```
 
-Nothing counts skipped tests after the run, because none can exist. A test can skip in only two ways. It calls `t.Skip` itself: the linter refuses that call everywhere but in the two harnesses, so `check` fails. Or a harness skips it: under `task test:db` the harness fails instead. Two things cover the transition. While old tests still call `t.Skip`, the transitional script fails on any `--- SKIP` line in the output. From R2-2, which rewrites the last of those tests and deletes that script, until R4-7, the linter still does not read the excluded legacy directories, so `check:go` also searches every test file for the call (§5).
+Nothing counts skipped tests after the run, because none can exist. A test can skip in only two ways. It calls `t.Skip` itself: the linter refuses that call everywhere but in the two harnesses, so `check` fails. Or a harness skips it: under `task test:db` the harness fails instead. Two things cover the transition. While old tests still call `t.Skip`, the transitional task `test:db:go` fails on any `--- SKIP` line in the output. From R2-2, which rewrites the last of those tests and deletes that task, until R4-7, the linter still does not read the excluded legacy directories, so `check:go` also searches every test file for the call (§5).
 
 ```yaml
 # .github/workflows/e2e.yml

@@ -54,9 +54,9 @@ If a task seems to need one of these, the task is being read wrong, or it needs 
 | `task check` | format, lint (which includes vet), unit tests; web lint, type check and tests; `task contracts`. Needs no services | before every commit |
 | `task test:db` | starts PostgreSQL and Redis if needed, runs all Go tests including database and HTTP tests | before every pull request |
 | `task contracts` | fails on a breaking change against `main` and on generated TypeScript types that are out of date. It changes no file: `bun run generate:api` in `apps/web` regenerates | when a contract file changes |
-| `task up`, then `task run:api` and `task run:web` | the development database, Redis and identity provider in containers; the API and the web server as plain processes | to run the app |
-| `task down` | stops the containers and deletes their data, development and test alike | to start again from the seed |
-| `task e2e` | browser journeys against the full stack | when `apps/web` or `cmd/api` changes |
+| `task up`, then `task run:api` and `task run:web` | the development database, Redis and identity provider in containers; the API and the web server as plain processes | to run the app. **From R2-4**: until then these tasks do not exist |
+| `task down` | stops the containers and deletes their data, development and test alike | to start again from the seed. **From R2-4** |
+| `task e2e` | browser journeys against the full stack | when `apps/web` or `cmd/api` changes. **From R5-4** |
 | `task vuln` | govulncheck on the Go modules (images are scanned by the weekly workflow) | weekly in CI; on demand |
 | `task db:drill` | base backup, point-in-time restore into a second server, verification of what was restored | weekly in CI; when a migration, a seed or `db/recovery/` changes |
 

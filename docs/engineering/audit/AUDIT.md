@@ -7,7 +7,7 @@
 | Method | Seven independent line-by-line sub-audits (HTTP edge, identity domain, identity persistence and SQL, operations/audit/platform, tests, scripts/CI/deploy, docs/process/PRD), then spot-verification of the highest-impact claims against the code, CI history and upstream release notes |
 | Changes made by the audit | None. No tracked file was created, edited or deleted before this folder was written |
 
-This file is the evidence. The decisions it forces are in [README.md](README.md); the fixes are in [PLAN-REMEDIATION.md](PLAN-REMEDIATION.md).
+This file is the evidence, and it describes revision `ab82bcb`, not today. The decisions it forced are answered in [DECISIONS.md](../DECISIONS.md); the fixes are in [PLAN-REMEDIATION.md](PLAN-REMEDIATION.md). The findings that stages R0 and R1 closed are closed ([remediation/R1.md](remediation/R1.md) is the record): a path this file cites under `scripts/`, `evidence/`, `docs/adrs/` or `internal/architecture/` no longer exists and is under the tag `archive/process-v1`.
 
 ## How to read a finding
 

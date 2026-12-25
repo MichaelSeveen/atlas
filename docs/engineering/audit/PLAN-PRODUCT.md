@@ -36,6 +36,9 @@ This order replaces the PRD's phase order (decision D-02). The PRD puts customer
 8. **Every package ends green on `task check`, `task test:db` and `task db:drill`,** and the restored database verifies clean.
 9. **Risks are named in the package** with what would be measured and what the remedy is. Nothing is tuned before it is measured.
 10. **An event arrives with its first consumer.** `EVENT_CATALOG.md` names events for journals, wallets and transfers. None is published until a package adds something that reads it. That package writes the event to the outbox in the transaction that changes the state, and from then on `AGENTS.md`'s rule holds for it: the change and its outbox record commit together. What happened before that package is not announced afterwards. P1, P2 and P3 publish nothing, and each says so in its "not in" list.
+11. **A row that belongs to a tenant carries the tenant** (`DECISIONS.md` 6.9), and every query for it names the tenant. Reference data that is the same for everyone is the exception, and so is the ledger, which knows accounts and not their owners (5.6).
+12. **A refusal is recorded** (`DECISIONS.md` 6.19). A refused command stores its refusal before it answers. A refused read is still refused when recording the refusal fails, and the failure is logged. `a.command` and `identity.Authorizer` do both; a package that writes its own path around them has to do the same.
+13. **No card number, anywhere** (`DECISIONS.md` 9.6): not accepted, stored, logged or shown, real or test. A payment screen uses a token the simulator made, and fixtures, logs and screenshots use values nobody could take for real ones.
 
 ## 3. What can run at the same time
 
@@ -92,6 +95,7 @@ This is where the project earns the word "recoverable". A transfer now has state
 - **Capture is not refused because time has passed.** A late success must still take the money. Capture and expiry race for the same locks, and whichever takes them first wins; the other gets a defined outcome.
 - **Cancellation** is allowed from `funds_reserved` only, with `If-Match`; it releases the hold in the same transaction.
 - **No inbound provider endpoint.** The contract has none, and an unauthenticated callback is a liability. The simulator is hostile through its replies to submission and inquiry.
+- **The queue's metrics come with its first handler** (`DECISIONS.md` 8.6), which is P4-6: how long a message waited before a handler took it, and how each attempt ended, labelled by message type and outcome and by nothing else (G-36). R2-8 builds the worker without them, because until then nothing is in the queue to measure.
 - **The simulator is deterministic.** A seed and the transfer's amount choose the scenario, so every failure is a test that can be re-run: accept; decline; time out then accept; time out then decline; accept twice; answer "pending" for a long time; answer inconsistently; never answer.
 
 **Tests that must exist** PHASE-04's 1, 3, 4, 5, 6, 9, 12 and 13 (holds); a property test of random place, capture, release and expire sequences against a model, which asserts after every step that each hold's `captured_minor` is the sum of its `hold_captures` rows, and ends in `Verify` clean; the worker killed between each pair of steps of submission, then restarted (exactly one provider effect, exactly one journal); the same outbox message delivered twice; an inquiry answer arriving after cancellation was refused; duplicate provider acceptance; restore from backup taken between step 1 and step 3, then replay (PHASE-03 test 23).

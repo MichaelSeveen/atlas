@@ -57,6 +57,9 @@ linters:
           msg: configuration is read once in cmd/*/config.go (house rule G-37)
         - pattern: ^fmt\.Print(f|ln)?$
           msg: use slog
+        - pattern: .*
+          pkg: ^encoding/json$
+          msg: use encoding/json/v2 (house rule G-42)
         - pattern: ^testing\.(T|B|F|TB)\.Skip(f|Now)?$
           msg: a test never skips (house rule T-4); only the two harnesses may, and under task test:db they fail instead
     nolintlint:

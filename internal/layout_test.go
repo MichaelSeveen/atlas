@@ -4,7 +4,8 @@ package internal_test
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -42,13 +43,14 @@ func TestModuleDependencies(t *testing.T) {
 		t.Fatalf("list the packages under internal: %v", err)
 	}
 
-	decoder := json.NewDecoder(bytes.NewReader(output))
+	// go list prints one JSON value per package, one after another.
+	decoder := jsontext.NewDecoder(bytes.NewReader(output))
 	for {
 		var pkg struct {
 			ImportPath string
 			Imports    []string
 		}
-		if err := decoder.Decode(&pkg); errors.Is(err, io.EOF) {
+		if err := json.UnmarshalDecode(decoder, &pkg); errors.Is(err, io.EOF) {
 			return
 		} else if err != nil {
 			t.Fatalf("decode the output of go list: %v", err)

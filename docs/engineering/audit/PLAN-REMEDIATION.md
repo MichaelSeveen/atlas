@@ -12,7 +12,7 @@ Nothing here has been executed. Every work package ends in commands whose output
 | R1 | Replace the process: gates, scripts, CI, docs, contract; a current frontend runtime | 8 | [remediation/R1.md](remediation/R1.md) |
 | R2 | Platform kernel every module stands on | 9 | [remediation/R2.md](remediation/R2.md) |
 | R3 | HTTP edge | 6 | [remediation/R3.md](remediation/R3.md) |
-| R4 | Identity brought into house shape | 7 | [remediation/R4.md](remediation/R4.md) |
+| R4 | Identity brought into house shape | 8 | [remediation/R4.md](remediation/R4.md) |
 | R5 | Frontend foundation | 4 | [remediation/R5.md](remediation/R5.md) |
 
 ## 2. Order
@@ -42,7 +42,7 @@ Run top to bottom. A package starts only when everything in **Needs** is merged.
 | 17 | R2-5 Logging and telemetry | R1-3 | S | ∥ with R2-2, R2-3 and R2-9; not with R2-1, which edits `cmd/api/main.go` too |
 | 18 | R2-4 Config | R2-5, R2-2, R2-3, D-18 | M | from here the processes run on the developer's machine; the application containers and the last two scripts go |
 | 19 | R2-6 Audit record | R2-3, R2-5, D-06 | S | |
-| 20 | R2-7 Idempotency | R2-3, R2-6, D-06 | S | after R2-6, which writes the ADR the two share |
+| 20 | R2-7 Idempotency | R2-3, R2-6, D-06 | S | after R2-6, whose audit table it writes beside |
 | 21 | R2-8 Outbox and worker | R2-3, R2-4, R2-5, R2-7 | M | nothing in R3–R5 needs it; required before P3-4 and P4 |
 | 22 | R3-1 Router, middleware, error mapping | R2-4, R2-5, R2-7 | M | |
 | 23 | R3-5 Contract conformance tests | R3-1, R2-2, R1-7 | M | the safety net for everything after it |
@@ -55,12 +55,13 @@ Run top to bottom. A package starts only when everything in **Needs** is merged.
 | 30 | R4-1 Login and callback security | R4-2, D-10 | M | |
 | 31 | R4-4 Organizations, memberships, invitations | R4-1, R2-7 | L | |
 | 32 | R4-5 Approvals | R4-4 | M | |
-| 33 | R4-6 API credentials | R4-5, D-15 | M | the last package to touch a legacy handler; deletes what is left of the old service |
-| 34 | R4-7 Re-baseline migrations | R4-1…R4-6, D-19 | M | the only time migration files are rewritten; owner tags `v0.1.0` after it |
-| 35 | R5-1 Tooling | R1-3 | S | R5-1 and R5-2 are ∥ with R2–R4 |
-| 36 | R5-2 API client | R5-1, R1-7, D-12 | S | |
-| 37 | R5-3 Structure | R5-2, R4-5 | M | |
-| 38 | R5-4 End-to-end | R5-3, R4-7, D-13 | M | |
+| 33 | R4-8 Removing and demoting administrators | R4-5 | M | the one new behaviour in R4 (`DECISIONS.md` 3.5); numbered last, run here |
+| 34 | R4-6 API credentials | R4-8, D-15 | M | the last package to touch a legacy handler; deletes what is left of the old service |
+| 35 | R4-7 Re-baseline migrations | R4-1…R4-6, R4-8, D-19 | M | the only time migration files are rewritten; owner tags `v0.1.0` after it |
+| 36 | R5-1 Tooling | R1-3 | S | R5-1 and R5-2 are ∥ with R2–R4 |
+| 37 | R5-2 API client | R5-1, R1-7, D-12 | S | |
+| 38 | R5-3 Structure | R5-2, R4-8 | M | |
+| 39 | R5-4 End-to-end | R5-3, R4-7, D-13 | M | |
 
 R4 runs in the order of its rows: each package converts handlers the next one builds on, so nothing in it runs in parallel.
 

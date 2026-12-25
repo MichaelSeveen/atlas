@@ -18,6 +18,7 @@ The edge lives in `cmd/api/internal/server`. It authenticates, decodes, opens th
 - **H-12 Rate limits run before authentication work** on anonymous and credential routes, keyed by client network and, once known, by principal. The client address comes from the configured trusted-proxy rule, never from a raw header.
 - **H-13 Error codes are `UPPER_SNAKE`, stable, and listed twice only:** the `failures` table in `errors.go` and the `code` enum of the `Problem` schema in the contract. `TestEveryErrorCodeIsInContract` fails when the two differ. Reuse an existing code before adding one, and look in `docs/atlas-prd/03-contracts/ERROR_CATALOG.md` before inventing one: a code the catalogue has for the meaning is used with the catalogue's status and retryability, and a code it lacks is added to it in the same pull request. No test reads the catalogue; review does.
 - **H-14 An operation documents every status it can answer.** The test harness fails on a status the contract does not list for the operation, so the contract change that adds or converts an operation lists all of these that apply, each by `$ref` to the shared response component: `400` `RequestMalformed` and `503` `ServiceUnavailable` on every operation; `401` `AuthenticationRequired` and `403` `Forbidden` behind a credential wrapper (`StepUpRequired` in place of `Forbidden` where the permission can need a step-up); `404` `NotFoundOrConcealed` where the path or the body names a resource; `413` `RequestTooLarge`, `415` `UnsupportedMediaType` and `422` `ValidationFailed` where there is a body; `409` `Conflict` on every operation that runs through `a.command`; `412` `PreconditionFailed` where `If-Match` is taken; `423` `Locked` where a frozen wallet can stop the command; `429` `RateLimited` where H-12 applies. Adding a response to an operation is not a breaking change.
+- **H-15 The contract only grows.** A change may add an operation, an optional request member, a response member, a status, and a value to an enumeration that a response carries. The API's own rule makes the last one safe: a client accepts a value it does not know (PRD API standards §8; `frontend.md` F-8). Everything else is a breaking change, and `task contracts` refuses it: `oasdiff breaking` compares the contract with `origin/main`, and whatever it calls an error stops the build. A response member that becomes optional, changes type or turns into a `oneOf` is such an error, so a schema gets its final shape the first time it appears. A code is never removed and never given a second meaning (PRD error catalogue, "Versioning"). `tools/oasdiff/levels.txt` lowers one check, `response-property-enum-value-added`, because the tool counts every new error code as an error; do not add a line to that file. When a work package's own text asks for a change the tool refuses, stop and say so.
 
 ## 2. Routes and middleware
 
@@ -397,17 +398,19 @@ func (a *API) getWallet(w http.ResponseWriter, r *http.Request, actor identity.A
 // file: (illustrative) cmd/api/internal/server/transfers.go
 package server
 
-type destinationBody struct {
-	Type     string    `json:"type"`
-	WalletID wallet.ID `json:"wallet_id"`
+// recipientBody is how a request says where the money goes: by the token of
+// a recipient the sender has been shown (recipients.go), never by a wallet.
+type recipientBody struct {
+	Type           string                  `json:"type"`
+	RecipientToken transfer.RecipientToken `json:"recipient_token"`
 }
 
 type createTransferRequest struct {
-	SourceWalletID  wallet.ID       `json:"source_wallet_id"`
-	Destination     destinationBody `json:"destination"`
-	Amount          money.Amount    `json:"amount"`
-	ClientReference string          `json:"client_reference"`
-	Description     string          `json:"description,omitzero"`
+	SourceWalletID  wallet.ID     `json:"source_wallet_id"`
+	Destination     recipientBody `json:"destination"`
+	Amount          money.Amount  `json:"amount"`
+	ClientReference string        `json:"client_reference"`
+	Description     string        `json:"description,omitzero"`
 }
 
 // command checks what the JSON decoder cannot: presence and ranges. Types
@@ -419,8 +422,8 @@ func (q createTransferRequest) command() (transfer.Create, error) {
 		return transfer.Create{}, invalidField("source_wallet_id")
 	case q.Destination.Type != "atlas_wallet":
 		return transfer.Create{}, invalidField("destination/type")
-	case q.Destination.WalletID.IsZero():
-		return transfer.Create{}, invalidField("destination/wallet_id")
+	case q.Destination.RecipientToken.IsZero():
+		return transfer.Create{}, invalidField("destination/recipient_token")
 	case !q.Amount.IsPositive():
 		return transfer.Create{}, invalidField("amount")
 	case !label(q.ClientReference, 1, 100):
@@ -429,7 +432,7 @@ func (q createTransferRequest) command() (transfer.Create, error) {
 		return transfer.Create{}, invalidField("description")
 	}
 	return transfer.Create{
-		Source: q.SourceWalletID, Destination: q.Destination.WalletID, Amount: q.Amount,
+		Source: q.SourceWalletID, Recipient: q.Destination.RecipientToken, Amount: q.Amount,
 		Reference: q.ClientReference, Description: q.Description,
 	}, nil
 }

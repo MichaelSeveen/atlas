@@ -2,17 +2,19 @@
 
 The first money a person moves: from one wallet to another wallet of the same currency, inside Atlas, in one database transaction. When the response is written the transfer has happened completely, or it has not happened at all. There is no state in between, so P3 builds no state machine.
 
-**Needs** [P2-1](P2-wallets.md). P3-4 needs R2-8 (the worker). P3-5 needs P3-2, P3-3 and P2-2.
+**Needs** [P2-1](P2-wallets.md). P3-0, P3-4 and P3-6 need R2-8 (the worker). P3-1 needs P3-0. P3-5 needs P3-2, P3-3 and P2-2. P3-6 needs P3-1.
 
-Five slices, one pull request each:
+Seven slices, one pull request each:
 
 | Slice | Delivers | Operations |
 |---|---|---|
+| **P3-0** Confirm the recipient | the module; a masked look at who owns a wallet; the token a transfer names its recipient by | `resolveRecipient` |
 | **P3-1** Create and read a transfer | the use case, its limits, step-up for large amounts | `createTransfer`, `getTransfer` |
 | **P3-2** List transfers | keyset pages | `listTransfers` |
 | **P3-3** Wallet history | every posting on a wallet, in exact order | `listWalletTransactions` |
 | **P3-4** Scheduled verification | the worker re-proves the books on an interval | none |
-| **P3-5** Send-money screens | form, step-up, history | none |
+| **P3-5** Send-money screens | recipient check, form, step-up, history | none |
+| **P3-6** First measurement | what a transfer costs under three shapes of load, and how fast the worker drains a burst (D-09) | none |
 
 ---
 
@@ -20,32 +22,33 @@ Five slices, one pull request each:
 
 | Requirement | Met by | Proven by |
 |---|---|---|
-| ITR-001 recipient by explicit wallet identifier | the request names a wallet; identifiers carry 74 random bits; every way a destination can be unusable gives one answer | P3-1 tests 8, 9 |
-| ITR-003 recipient is not the source | use case; `CHECK` on the table | P3-1 test 6 |
-| ITR-004 currency and eligibility match | use case; the ledger refuses the rest | P3-1 tests 7, 8, 10 |
-| ITR-005 recipient revalidated by the server | the destination is loaded and checked in the transaction that posts | P3-1 test 8 |
-| ITR-010 required fields | contract; strict decoding | P3-1 test 17 |
-| ITR-011 zero, negative, malformed and above-policy amounts refused | `Money` pattern; `IsPositive`; limits | P3-1 tests 11, 17 |
+| ITR-001 recipient by explicit wallet identifier | `resolveRecipient` takes a wallet identifier; identifiers carry 74 random bits; every way a recipient can be unusable gives one answer | P3-0 tests 4, 5 |
+| ITR-002 minimal confirmation data, masked | the answer holds the first character of each word of the owner's name, the currency, and nothing else about the owner | P3-0 tests 1, 6 |
+| ITR-003 recipient is not the source | refused when the recipient is resolved; `CHECK` on both tables | P3-0 test 3 |
+| ITR-004 currency and eligibility match | checked when the recipient is resolved; the ledger checks again when the money moves | P3-0 test 4; P3-1 tests 7, 8, 10 |
+| ITR-005 a stale confirmation cannot misdirect | the token is good for ten minutes, for the organization and the source wallet it was issued for; the destination is checked again in the transaction that posts | P3-0 test 7; P3-1 tests 6, 8 |
+| ITR-010 required fields | contract; strict decoding | P3-1 test 18 |
+| ITR-011 zero, negative, malformed and above-policy amounts refused | `Money` pattern; `IsPositive`; limits | P3-1 tests 11, 18 |
 | ITR-012 narration normalised | `clean` | P3-1 test 15 |
 | ITR-013 step-up by amount | a large transfer is a different permission, whose rule needs a step-up | P3-1 tests 4, 5 |
-| ITR-014 everything commits together | one transaction holds the idempotency key, the decision, the limit check, the journal, both balances, the transfer and the audit entry | P3-1 tests 1, 2, 16 |
+| ITR-014 everything commits together | one transaction holds the idempotency key, the decision, the limit check, the journal, both balances, the transfer and the audit entry | P3-1 tests 1, 2, 19 |
 | ITR-015 a completed transfer has exactly one journal | `journal_id NOT NULL UNIQUE` | P3-1 test 1 |
 | ITR-030 cancellation only before posting, if such a state exists | no such state exists: the operation is not implemented | — |
 | ITR-040, 041 customer timeline from durable records | history is read from the postings themselves | P3-3 |
 | LIM-001 amount limits by scope | per transfer; per wallet per 24 hours | P3-1 tests 11, 12 |
 | LIM-002 UTC rolling window | the 24 hours before the application clock's now | P3-1 test 12 |
 | LIM-003 when capacity is consumed | when the transfer completes; nothing releases it in P3 | P3-1 test 12 |
-| LIM-004 two commands cannot both pass a limit meant for one | the source wallet row is locked before the sum is read | P3-1 test 13 |
+| LIM-004 two commands cannot both pass a limit meant for one | the sum is read after the posting, which holds the balance row of the source wallet's account until the transaction ends | P3-1 test 13 |
 | LIM-005 counters can be rebuilt | there is no counter: the sum is read from the transfers | — |
 | LIM-006, RSK-004 no retroactive change; policy version stored | `policy_version` on every transfer | P3-1 test 1 |
 | RSK-010 decision inside the command, on a consistent view | same transaction, under the lock | P3-1 test 13 |
-| RSK-013 decision idempotent | a repeat returns the stored response; nothing is decided twice | P3-1 test 16 |
+| RSK-013 decision idempotent | a repeat returns the stored response; nothing is decided twice | P3-1 test 19 |
 
 **Not in P3, and why**
 
 | Item | Where it goes |
 |---|---|
-| ITR-002, 005 recipient confirmation, aliases, recipient tokens | the contract has no operation for it: decision **D-21** |
+| ITR-001's alias flow | Atlas has no alias: a recipient is named by wallet identifier. An alias is a product decision nobody has made |
 | ITR-014's notification record | nothing would read it. P4 adds the first consumer and writes the record in this same transaction |
 | The transfer events of `EVENT_CATALOG.md` (`transfer.created.v1`, `transfer.completed.v1` and the rest) | nothing consumes them. P4 adds the first consumer and writes the event to the outbox in the transaction that changes the transfer; transfers made before then are not announced afterwards ([PLAN-PRODUCT](../PLAN-PRODUCT.md) §2, rule 10) |
 | ITR-020…023 review; RSK rules; count limits; limit tiers | P6 |
@@ -53,7 +56,7 @@ Five slices, one pull request each:
 | `requestTransferCancellation` | P4, with the first state a transfer can be cancelled from |
 | `beneficiary` destinations, quotes, fees, `202` | P4 |
 
-PRD "tests most agents will skip" for transfers: 1, 2, 3, 4, 12, 13 and 15 are named below. 5–7 need aliases (D-21); 8 needs review; 9 needs notifications; 10, 11, 14 and 16 need reversal, workforce lookup and disputes (P6).
+PRD "tests most agents will skip" for transfers: 1, 2, 3, 4, 12, 13 and 15 are named below. 5, 6 and 7 are written for aliases, which Atlas does not have. What they protect is covered by P3-0 tests 3 and 7 and P3-1 tests 6 and 8: a transfer goes to the wallet a token names and never to a piece of text, the token goes stale, the source cannot be its own recipient, and the server checks the destination again when the money moves. 8 needs review; 9 needs notifications; 10, 11, 14 and 16 need reversal, workforce lookup and disputes (P6).
 
 ---
 
@@ -71,24 +74,420 @@ PRD "tests most agents will skip" for transfers: 1, 2, 3, 4, 12, 13 and 15 are n
 
 **The sender learns one thing about a destination that cannot be used.** Unknown wallet, wrong currency, frozen, closed: `TRANSFER_DESTINATION_UNAVAILABLE`. About their own wallet they are told the truth.
 
+**A transfer names its recipient by a token (D-21).** The sender first asks who owns a wallet (`resolveRecipient`, P3-0) and is shown the first character of each word of the owner's name. The answer carries a recipient token, and `createTransfer` accepts nothing else. The token is not a secret and gives no permission: it is the identifier of a stored row that says which wallet this organization was shown for this source wallet, and until when. It is good for ten minutes and for any number of transfers in them. A token the server cannot use (unknown, expired, another organization's, another source wallet's) is one more destination that cannot be used, and gets the same answer.
+
 **The recipient sees the transfer in their history, not as a resource.** `getTransfer` and `listTransfers` answer for the organization that sent it.
 
 **`client_reference` is a label.** It is not unique; the idempotency key is what prevents a double effect. Making it unique per organization would be a product rule with its own error code, and is the owner's call.
 
 ---
 
+## P3-0 · Confirm the recipient
+
+**Goal** Before sending, a member names a wallet and is shown just enough of its owner to notice a mistake, and receives the token a transfer names that wallet by.
+
+**Needs** P2-1, R2-8.
+
+**Read first** `go.md` G-14…G-30, §13; `http.md` H-1…H-14, §5; `sql.md` §1, §3; `testing.md` §3 (the use-case checklist); `docs/engineering/DECISIONS.md` 3.4 and 6.14; PRD `02-phases/PHASE-06_INTERNAL_TRANSFERS.md`, "Recipient resolution"; `internal/wallet/` as P2-1 left it; `createTransfer` and the schemas `TransferDestination`, `WalletId` and `OpaqueId` in `openapi.planned.yaml`.
+
+**Contract first** Neither contract file has this operation. Add it to `openapi.yaml`:
+
+- The path `/v1/recipient-resolutions` with one operation, `resolveRecipient`: tag `Transfers`; the security and the `IdempotencyKey` parameter that `createTransfer` has in `openapi.planned.yaml`, and the `XAtlasCSRFToken` parameter; summary "Show who owns a wallet, masked, and issue the token a transfer names it by"; a required JSON body, `ResolveRecipientRequest`; `201` with `RecipientResolution` and the `Idempotency-Replayed` header, written as `createTransfer` writes its own, and no `Location`; and by `$ref` the responses H-14 asks for: `400`, `401`, `403` (`Forbidden`), `404` (`NotFoundOrConcealed`), `409` (`Conflict`), `413`, `415`, `422` (`ValidationFailed`) and `503`. No `423` and no `429`: a frozen wallet may still ask, and session routes have no rate limit.
+- `TransferDestination` moves from `openapi.planned.yaml` with its `atlas_wallet` member only.
+- Three schemas, beside `TransferDestination`:
+
+  ```yaml
+      RecipientToken:
+        allOf: [{$ref: '#/components/schemas/OpaqueId'}]
+        examples: [rct_01JAT1AS00000000000001]
+      ResolveRecipientRequest:
+        type: object
+        additionalProperties: false
+        required: [source_wallet_id, destination]
+        properties:
+          source_wallet_id: {$ref: '#/components/schemas/WalletId'}
+          destination: {$ref: '#/components/schemas/TransferDestination'}
+      RecipientResolution:
+        type: object
+        additionalProperties: false
+        required: [recipient_token, recipient, currency, expires_at]
+        properties:
+          recipient_token: {$ref: '#/components/schemas/RecipientToken'}
+          recipient:
+            type: object
+            additionalProperties: false
+            required: [name_masked]
+            properties:
+              name_masked: {type: string, minLength: 4, maxLength: 400}
+          currency: {$ref: '#/components/schemas/Currency'}
+          expires_at: {type: string, format: date-time}
+  ```
+- `Problem.code` gains `TRANSFER_DESTINATION_UNAVAILABLE` (422, not retryable). Add its row to the transfer table of `docs/atlas-prd/03-contracts/ERROR_CATALOG.md` in this pull request, with the meaning "The destination cannot receive this transfer; the reason is not disclosed".
+
+**Create**
+
+| File | Content |
+|---|---|
+| `db/migrations/NNNN_transfer_resolutions.sql` | below |
+| `db/migrations/NNNN_identity_transfer_resolve_permission.sql` | `transfer.resolve_recipient` for `customer_self`, `merchant_operator` and `merchant_admin` |
+| `internal/transfer/transfer.go` | package comment, two errors, `Service`, `New` |
+| `internal/transfer/recipient.go` | `RecipientToken`, `Recipient`, `Resolve`, `mask` |
+| `cmd/api/internal/server/recipients.go` | wire types, one handler |
+| tests | below |
+
+```sql
+-- file: db/migrations/NNNN_transfer_resolutions.sql
+CREATE SCHEMA atlas_transfer AUTHORIZATION atlas_migration;
+REVOKE ALL ON SCHEMA atlas_transfer FROM PUBLIC;
+GRANT USAGE ON SCHEMA atlas_transfer TO atlas_api, atlas_worker, atlas_reporting_read;
+
+-- Which wallet an organization was shown the owner of, for which of its own
+-- wallets, and until when. The key is the recipient token.
+CREATE TABLE atlas_transfer.resolutions (
+    resolution_id         uuid        NOT NULL,
+    owner_id              uuid        NOT NULL,  -- the organization that asked
+    source_wallet_id      uuid        NOT NULL,
+    destination_wallet_id uuid        NOT NULL,
+    created_by            uuid        NOT NULL,
+    created_at            timestamptz NOT NULL,
+    expires_at            timestamptz NOT NULL,
+    CONSTRAINT resolutions_pkey PRIMARY KEY (resolution_id),
+    CONSTRAINT resolutions_source_wallet_id_fkey FOREIGN KEY (source_wallet_id) REFERENCES atlas_wallet.wallets (wallet_id),
+    CONSTRAINT resolutions_destination_wallet_id_fkey FOREIGN KEY (destination_wallet_id) REFERENCES atlas_wallet.wallets (wallet_id),
+    CONSTRAINT resolutions_source_wallet_id_destination_wallet_id_check CHECK (source_wallet_id <> destination_wallet_id),
+    CONSTRAINT resolutions_expires_at_check CHECK (expires_at > created_at)
+);
+-- The purge takes the oldest first.
+CREATE INDEX resolutions_expires_at_idx ON atlas_transfer.resolutions (expires_at);
+
+GRANT SELECT, INSERT ON atlas_transfer.resolutions TO atlas_api;
+GRANT SELECT, DELETE ON atlas_transfer.resolutions TO atlas_worker;
+GRANT SELECT ON atlas_transfer.resolutions TO atlas_reporting_read;
+```
+
+```go
+// file: internal/transfer/transfer.go
+
+// Package transfer moves money between two wallets inside Atlas.
+package transfer
+
+var (
+	// ErrSameWallet reports a transfer from a wallet to itself.
+	ErrSameWallet = errors.New("transfer: source and destination are the same wallet")
+	// ErrDestinationUnavailable reports a destination that cannot receive this
+	// transfer. It does not say why: the sender may not learn that.
+	ErrDestinationUnavailable = errors.New("transfer: destination unavailable")
+)
+
+// Service holds what transfer use cases depend on.
+type Service struct {
+	now   func() time.Time
+	authz *identity.Authorizer
+}
+
+func New(now func() time.Time, authz *identity.Authorizer) *Service {
+	return &Service{now: now, authz: authz}
+}
+```
+
+```go
+// file: internal/transfer/recipient.go
+
+type recipientKind struct{}
+
+func (recipientKind) Prefix() string { return "rct" }
+
+// RecipientToken names a wallet whose owner its holder has been shown. It is
+// not a secret and gives no permission: it is good only for the organization
+// and the source wallet it was issued for, until it expires.
+type RecipientToken = id.ID[recipientKind]
+
+// recipientTokenLife is how long a sender may take between seeing a recipient
+// and sending to it.
+const recipientTokenLife = 10 * time.Minute
+
+// Recipient is what a sender may see of a wallet before sending to it.
+type Recipient struct {
+	Token      RecipientToken
+	MaskedName string // the first character of each word of the owner's name
+	Currency   money.Currency
+	ExpiresAt  time.Time
+}
+
+// Resolve is the input to Service.Resolve.
+type Resolve struct {
+	Source      wallet.ID
+	Destination wallet.ID
+}
+
+const insertResolution = `
+	INSERT INTO atlas_transfer.resolutions
+		(resolution_id, owner_id, source_wallet_id, destination_wallet_id, created_by, created_at, expires_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7)`
+
+// Resolve shows the sender who owns the wallet they are about to send to and
+// issues the token a transfer names that wallet by. It moves nothing.
+func (s *Service) Resolve(ctx context.Context, tx pgx.Tx, actor identity.Actor, cmd Resolve) (Recipient, error) {
+	src, err := wallet.Find(ctx, tx, cmd.Source)
+	if errors.Is(err, wallet.ErrNotFound) {
+		return Recipient{}, s.authz.Missing(ctx, tx, actor, identity.TransferResolveRecipient, identity.Resource{Type: "wallet", ID: cmd.Source.Bytes()})
+	}
+	if err != nil {
+		return Recipient{}, err
+	}
+	allowed, err := s.authz.Require(ctx, tx, actor, identity.TransferResolveRecipient, src.Resource())
+	if err != nil {
+		return Recipient{}, err
+	}
+	if cmd.Destination == cmd.Source {
+		return Recipient{}, allowed.Refuse(ErrSameWallet)
+	}
+	dst, err := wallet.Find(ctx, tx, cmd.Destination)
+	if errors.Is(err, wallet.ErrNotFound) {
+		return Recipient{}, allowed.Refuse(ErrDestinationUnavailable)
+	}
+	if err != nil {
+		return Recipient{}, err
+	}
+	usable, err := receives(ctx, tx, dst, src.Currency)
+	if err != nil {
+		return Recipient{}, err
+	}
+	if !usable {
+		return Recipient{}, allowed.Refuse(ErrDestinationUnavailable)
+	}
+	name, err := identity.OrganizationName(ctx, tx, dst.Owner)
+	if err != nil {
+		return Recipient{}, err
+	}
+
+	at := s.now()
+	r := Recipient{
+		Token: id.New[recipientKind](), MaskedName: mask(name),
+		Currency: dst.Currency, ExpiresAt: at.Add(recipientTokenLife),
+	}
+	_, err = tx.Exec(ctx, insertResolution, r.Token, src.Owner, src.ID, dst.ID, actor.PrincipalID, at, r.ExpiresAt)
+	if err != nil {
+		return Recipient{}, fmt.Errorf("insert recipient resolution: %w", err)
+	}
+	if err := allowed.Audit(ctx, tx, at); err != nil {
+		return Recipient{}, err
+	}
+	return r, nil
+}
+
+// receives reports whether dst can be sent money in currency now.
+func receives(ctx context.Context, db pg.DB, dst wallet.Wallet, currency money.Currency) (bool, error) {
+	if dst.Currency != currency {
+		return false, nil
+	}
+	balances, err := ledger.Balances(ctx, db, dst.Account)
+	if err != nil {
+		return false, err
+	}
+	return len(balances) == 1 && balances[0].Status == ledger.Active, nil
+}
+
+// mask reduces a name to the first character of each word: enough to notice
+// a wrong recipient, too little to learn who owns a wallet.
+func mask(name string) string {
+	words := strings.Fields(name)
+	for i, w := range words {
+		first, _ := utf8.DecodeRuneInString(w)
+		words[i] = string(first) + "***"
+	}
+	return strings.Join(words, " ")
+}
+```
+
+The row is the record of who asked about which wallet. The audit entry names the source wallet, as every decision about a transfer does, and the row names the destination; both carry the actor and the time. The worker deletes a row seven days after it expired:
+
+```go
+// file: internal/transfer/recipient.go, continued
+
+// The subquery has no locking clause. PostgreSQL gives a row lock only to a
+// role that may update the table, and the worker may read and delete here and
+// nothing else: with FOR UPDATE SKIP LOCKED this statement fails with 42501.
+// Two passes at once choose the same rows; the second waits for the first and
+// deletes what is left.
+const purgeResolutions = `
+	DELETE FROM atlas_transfer.resolutions
+	WHERE resolution_id IN (
+		SELECT resolution_id
+		FROM atlas_transfer.resolutions
+		WHERE expires_at < $1
+		ORDER BY expires_at
+		LIMIT $2)`
+
+// PurgeResolutions deletes up to limit resolutions that expired before the
+// given time, oldest first, and reports how many it deleted. A resolution is
+// the record of who asked about which wallet, so the worker keeps each one
+// for a while after it has expired.
+func PurgeResolutions(ctx context.Context, db pg.DB, before time.Time, limit int) (int64, error) {
+	tag, err := db.Exec(ctx, purgeResolutions, before, limit)
+	if err != nil {
+		return 0, fmt.Errorf("purge recipient resolutions: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+```
+
+```go
+// file: cmd/api/internal/server/recipients.go
+
+// destinationBody is how a wallet is named as a destination: in this request,
+// and in every transfer the API shows (P3-1).
+type destinationBody struct {
+	Type     string    `json:"type"`
+	WalletID wallet.ID `json:"wallet_id"`
+}
+
+type resolveRecipientRequest struct {
+	SourceWalletID wallet.ID       `json:"source_wallet_id"`
+	Destination    destinationBody `json:"destination"`
+}
+
+func (q resolveRecipientRequest) command() (transfer.Resolve, error) {
+	switch {
+	case q.SourceWalletID.IsZero():
+		return transfer.Resolve{}, invalidField("source_wallet_id")
+	case q.Destination.Type != "atlas_wallet":
+		return transfer.Resolve{}, invalidField("destination/type")
+	case q.Destination.WalletID.IsZero(), q.Destination.WalletID == q.SourceWalletID:
+		return transfer.Resolve{}, invalidField("destination/wallet_id")
+	}
+	return transfer.Resolve{Source: q.SourceWalletID, Destination: q.Destination.WalletID}, nil
+}
+
+type maskedRecipient struct {
+	NameMasked string `json:"name_masked"`
+}
+
+type recipientResponse struct {
+	RecipientToken transfer.RecipientToken `json:"recipient_token"`
+	Recipient      maskedRecipient         `json:"recipient"`
+	Currency       string                  `json:"currency"`
+	ExpiresAt      time.Time               `json:"expires_at"`
+}
+
+func (a *API) resolveRecipient(w http.ResponseWriter, r *http.Request, actor identity.Actor) error {
+	req, raw, err := decode[resolveRecipientRequest](w, r)
+	if err != nil {
+		return err
+	}
+	cmd, err := req.command()
+	if err != nil {
+		return err
+	}
+	return a.command(w, r, actor, raw, func(ctx context.Context, tx pgx.Tx) (result, error) {
+		found, err := a.transfers.Resolve(ctx, tx, actor, cmd)
+		if err != nil {
+			return result{}, err
+		}
+		return result{status: http.StatusCreated, body: recipientResponse{
+			RecipientToken: found.Token,
+			Recipient:      maskedRecipient{NameMasked: found.MaskedName},
+			Currency:       found.Currency.Code(),
+			ExpiresAt:      found.ExpiresAt,
+		}}, nil
+	})
+}
+```
+
+The answer is `201` without a `Location`, as the contract's quote is: a resolution is made, and it cannot be fetched again. Its replay under the same idempotency key is the stored response, token included; the token is not a secret (§2).
+
+**Modify**
+
+- `internal/wallet`: export `Wallet.Resource()`; add the function other modules use to look at a wallet, with this comment:
+
+  ```go
+  // Find returns the wallet without locking it. It does not authorize: it is
+  // for use cases of other modules, which must.
+  func Find(ctx context.Context, db pg.DB, id ID) (Wallet, error)
+  ```
+
+  It returns `ErrNotFound` when there is no row.
+- `internal/identity`: one function, in the file that holds the organization queries, with this comment:
+
+  ```go
+  // OrganizationName returns the name an organization shows to others. It
+  // does not authorize, and the name is another tenant's data: the one caller
+  // is the recipient confirmation of a transfer, which shows it masked.
+  func OrganizationName(ctx context.Context, db pg.DB, tenant TenantID) (string, error)
+  ```
+
+  It selects `display_name` by `tenant_id`. A tenant that does not exist is an error of the system here, because a wallet's owner always exists.
+- `internal/identity/permissions.go`: `TransferResolveRecipient Permission = "transfer.resolve_recipient"` with its rule. Kinds: customer and merchant; no purpose; no step-up; the scope the wallet permissions of P2-1 use. The migration grants it to `customer_self`, `merchant_operator` and `merchant_admin`. The three matrix tests of R4-3 (`TestRolePermissionMatrix`, `TestRoleGrantsAreAsRatified`, `TestEveryPermissionHasARule`) gain it.
+- `cmd/api/internal/server/errors.go`, one line each: `transfer.ErrDestinationUnavailable` → 422 `TRANSFER_DESTINATION_UNAVAILABLE`; `transfer.ErrSameWallet` → 422 `VALIDATION_FAILED` (the handler refuses it first, naming the member; the line is for any other caller). Neither is retryable.
+- `routes.go`: one line, `a.session`. `server.New` builds `transfer.New`.
+- `internal/layout_test.go`: `transfer: {identity, ledger, wallet}`.
+- `cmd/worker/main.go`: the purge loop of R2-8 calls `transfer.PurgeResolutions` beside the other two purges, with the time seven days before now and the same 1,000 rows a pass. The seven days are a constant beside the loop's other numbers, `resolutionsKept = 7 * 24 * time.Hour`.
+- `db/db_test.go` `TestRolePrivileges`: `atlas_api` holds `SELECT` and `INSERT` on `atlas_transfer.resolutions`; `atlas_worker` holds `SELECT` and `DELETE`; `atlas_reporting_read` holds `SELECT`; no role may `UPDATE` a resolution.
+
+**Tests first**
+
+`internal/transfer` (real database; two organizations, each with wallets opened through `wallet.Service.Open`; the clock is a variable the test sets; a refusal made after authorization, in tests 3 and 4, is also asserted to be a `*identity.RefusedError` whose target is the source wallet):
+
+1. `TestResolveShowsInitialsAndIssuesAToken` — the owner of wallet B is named `Acme Trading Ltd`; A's member resolves B: `MaskedName` is `A*** T*** L***`, the currency is B's, `ExpiresAt` is the clock's time plus ten minutes; one `allowed` audit entry for `transfer.resolve_recipient` on wallet A by that actor.
+2. `TestResolveFollowsTheRole` — `customer_self`, `merchant_operator` and `merchant_admin` may; `merchant_viewer` and a machine credential may not (`identity.ErrDenied`, not concealed).
+3. `TestTheSourceWalletIsNotARecipient` — `ErrSameWallet`; no row.
+4. `TestUnusableRecipientsGetOneAnswer` — table: an identifier that matches no wallet; a wallet of another currency; a frozen one; a closed one. Each is `ErrDestinationUnavailable`, and no row is written.
+5. `TestResolvingFromAnotherOrganizationsWalletLooksMissing` — another organization's wallet as the source, and an identifier that matches nothing, both give a concealed `*identity.DeniedError`.
+6. `TestMaskKeepsTheFirstCharacterOfEachWord` — table of name and result: `Acme Trading Ltd` → `A*** T*** L***`; `ada   obi` → `a*** o***`; `Ünal` → `Ü***`; `Q` → `Q***`; `株式会社 東京` → `株*** 東***`.
+7. `TestAResolutionRecordsWhoAskedAndWhenItEnds` — the row holds the asking organization, the source, the destination, the actor, the clock's time and that time plus ten minutes. Resolving the same pair again gives another token and a second row.
+8. `TestPurgeRemovesOnlyResolutionsLongExpired` — the purge runs as `atlas_worker`. Of three resolutions, expired eight days ago, expired six days ago and still good, a purge for the clock's time minus seven days removes the first and reports 1. With two rows that old and `limit` 1, one pass removes one. The same call as `atlas_api` fails with `42501`.
+
+`cmd/api/internal/server` (through `apitest`):
+
+9. `TestResolveRecipientRefusesMalformedRequests` — two tables, and no row has any effect. *What cannot be decoded* is 400 `REQUEST_MALFORMED`: an unknown member at the top level, and one inside `destination`; a `wallet_id` that is not an identifier. *What decodes and is not allowed* is 422 `VALIDATION_FAILED` with one entry in `errors`: `source_wallet_id` missing (`/source_wallet_id`); `destination` missing, or its `type` `beneficiary` (`/destination/type`); a destination without `wallet_id`, or one that is the source wallet (`/destination/wallet_id`).
+10. `TestSameKeyResolvesOnce` — the second response is byte-identical and carries `Idempotency-Replayed: true`; one row.
+11. `TestAResolutionShowsInitialsAndCurrencyOnly` — the owner's name and its organization identifier appear nowhere in the response's bytes or headers.
+12. `TestAnUnusableRecipientIsRefusedAndAudited` — an identifier that matches nothing: 422 `TRANSFER_DESTINATION_UNAVAILABLE`, and exactly one `refused` audit entry with that reason, whose target is the source wallet and which names a decision.
+13. The conformance suite gains the operation, every documented error with its code, and its case of `TestOthersResourcesLookLikeMissingOnes` (another organization's wallet as the source).
+
+**Steps**
+
+1. Contract and generated types.
+2. The identity permission and `OrganizationName`. Wallet `Find` and `Resource`.
+3. Migrations; `internal/transfer` with tests 1–8, in order; the worker's purge call.
+4. The handler and the error mappings with tests 9–13.
+
+**Accept** `task check`; `task test:db`; `task db:drill`; by hand on `task up`: sign in as the seeded merchant and take its NGN wallet's identifier from `GET /v1/wallets`; sign in as the seeded customer and resolve that wallet with `curl`: the answer shows the merchant's initials and `NGN`.
+
+**Do not** add an alias, a search by name, phone or email, an address book, a `GET` for a resolution, a way to list them, a used-once flag, a loop of its own for the purge, or the owner's full name anywhere in the answer. Do not check the organization's status: what makes a wallet unusable is the wallet's own state.
+
+**Commit** `transfer: confirm a recipient before sending`
+
+---
+
 ## P3-1 · Create and read a transfer
 
-**Goal** A signed-in customer or merchant member can send money to another wallet exactly once per request, within limits, with a second factor for large amounts, and nothing about a failure is ambiguous.
+**Goal** A signed-in customer or merchant member can send money to a wallet they have confirmed, exactly once per request, within limits, with a second factor for large amounts, and nothing about a failure is ambiguous.
 
-**Read first** `go.md` G-14…G-30, §13; `http.md` H-1…H-13, §5, §6; `sql.md` §1, §3; `testing.md` §3 (the use-case checklist); [P1-ledger.md](P1-ledger.md) §2, §3; the operations `createTransfer`, `getTransfer` and the schemas `Transfer`, `CreateTransferRequest`, `TransferDestination`, `TransferStatus` in `openapi.planned.yaml`.
+**Needs** P3-0.
 
-**Contract first** Move the two operations and four schemas to `openapi.yaml`, changed only as follows:
+**Read first** `go.md` G-14…G-30, §13; `http.md` H-1…H-14, §5, §6; `sql.md` §1, §3; `testing.md` §3 (the use-case checklist); [P1-ledger.md](P1-ledger.md) §2, §3; `internal/transfer/` as P3-0 left it; the operations `createTransfer`, `getTransfer` and the schemas `Transfer`, `CreateTransferRequest`, `TransferStatus` in `openapi.planned.yaml`.
 
-- `CreateTransferRequest` moves without `quote_id`. `TransferDestination` keeps its `oneOf` with the `atlas_wallet` member only. `Transfer` and `TransferStatus` move whole; the server omits the optional members it has nothing to say for.
+**Contract first** Move the two operations and three schemas to `openapi.yaml`, changed only as follows:
+
+- `CreateTransferRequest` moves without `quote_id`, and its `destination` refers to a new schema, placed beside `TransferDestination`:
+
+  ```yaml
+      TransferRecipient:
+        oneOf:
+          - type: object
+            additionalProperties: false
+            required: [type, recipient_token]
+            properties:
+              type: {const: atlas_wallet}
+              recipient_token: {$ref: '#/components/schemas/RecipientToken'}
+  ```
+
+  A request names its recipient by the token of P3-0 and by nothing else (D-21): a `wallet_id` there is an unknown member. The `internal` example's destination becomes `{type: atlas_wallet, recipient_token: rct_01JAT1AS00000000000001}`.
+- `Transfer` moves with one member added, `description: {type: string, maxLength: 280}`, not required: the description the transfer was created with, as it is stored (D-21). `TransferStatus` moves whole. The server omits the optional members it has nothing to say for.
 - `createTransfer`: add the `XAtlasCSRFToken` parameter; remove the `202` response and the `external` example; remove the `429` response, because session routes have no rate limit (`http.md` H-12) and an operation documents only what it can answer (H-14); add, by `$ref`, the responses H-14 requires and the operation lacks: `400`, `401`, `404` (`NotFoundOrConcealed`), `413`, `415` and `503`; add `423` by `$ref` to a new shared response `Locked`, written like `Conflict` beside it (the description "The resource cannot be used in its present state", and `application/problem+json` with `Problem`). Its `403` stays `StepUpRequired`.
 - `getTransfer`: remove the `ETag` header. It returns with the first operation that takes `If-Match`. Add `400`, `401`, `403` (`Forbidden`) and `503`.
-- `Problem.code` gains four codes. Three are in `docs/atlas-prd/03-contracts/ERROR_CATALOG.md` already and are used with its statuses (`http.md` H-13): `INSUFFICIENT_AVAILABLE_BALANCE` (422), `TRANSACTION_LIMIT_EXCEEDED` (422) and `WALLET_FROZEN` (423). One is new, `TRANSFER_DESTINATION_UNAVAILABLE` (422, not retryable): add its row to the catalogue's transfer table in this pull request, with the meaning "The destination cannot receive this transfer; the reason is not disclosed".
+- `Problem.code` gains three codes. All are in `docs/atlas-prd/03-contracts/ERROR_CATALOG.md` already and are used with its statuses (`http.md` H-13): `INSUFFICIENT_AVAILABLE_BALANCE` (422), `TRANSACTION_LIMIT_EXCEEDED` (422) and `WALLET_FROZEN` (423). `TRANSFER_DESTINATION_UNAVAILABLE` is there since P3-0.
 - `StepUpChallengeRequest.action` gains `transfer.create_large`.
 
 **Create**
@@ -97,7 +496,8 @@ PRD "tests most agents will skip" for transfers: 1, 2, 3, 4, 12, 13 and 15 are n
 |---|---|
 | `db/migrations/NNNN_transfer.sql` | below |
 | `db/migrations/NNNN_identity_transfer_permissions.sql` | `transfer.create`, `transfer.create_large` for `customer_self`, `merchant_operator`, `merchant_admin`; `transfer.read` for those and `merchant_viewer` |
-| `internal/transfer/transfer.go` | package comment, `ID`, errors, `Transfer`, `Service`, `New`, `Create` |
+| `internal/transfer/transfer.go` | exists since P3-0 and is shown whole below, as this slice leaves it: it gains `ID`, three errors, `Transfer`, the ledger in `Service` and `New`, and `Create` |
+| `internal/transfer/recipient.go` | exists since P3-0; gains `recipient`, below |
 | `internal/transfer/policy.go` | limits |
 | `internal/transfer/text.go` | `clean` |
 | `internal/transfer/read.go` | `Get`, the row reader |
@@ -111,10 +511,7 @@ SET LOCAL ROLE atlas_ledger_owner;
 GRANT REFERENCES (journal_id) ON atlas_ledger.journals TO atlas_migration;
 RESET ROLE;
 
-CREATE SCHEMA atlas_transfer AUTHORIZATION atlas_migration;
-REVOKE ALL ON SCHEMA atlas_transfer FROM PUBLIC;
-GRANT USAGE ON SCHEMA atlas_transfer TO atlas_api, atlas_worker, atlas_reporting_read;
-
+-- The schema exists since the migration of P3-0.
 CREATE TABLE atlas_transfer.transfers (
     transfer_id           uuid        NOT NULL,
     owner_id              uuid        NOT NULL,  -- the organization that sent it
@@ -156,7 +553,7 @@ GRANT SELECT, INSERT ON atlas_transfer.transfers TO atlas_api;
 GRANT SELECT ON atlas_transfer.transfers TO atlas_worker, atlas_reporting_read;
 ```
 
-Wallets and journals are never deleted, so the foreign keys can never block anything; they exist so that a transfer cannot name a wallet or a journal that is not there. A foreign-key check takes a `FOR KEY SHARE` lock, which does not conflict with the `FOR NO KEY UPDATE` lock another transfer holds on the same wallet.
+Wallets and journals are never deleted, so the foreign keys can never block anything; they exist so that a transfer cannot name a wallet or a journal that is not there.
 
 ```go
 // file: internal/transfer/policy.go
@@ -191,21 +588,30 @@ const sentSince = `
 	FROM atlas_transfer.transfers
 	WHERE source_wallet_id = $1 AND created_at > $2`
 
-// withinLimits reports whether a transfer is small enough for one transfer
-// and leaves the wallet inside what it may send in 24 hours. The caller holds
-// the wallet's row lock, so two transfers cannot both read the same total.
-func withinLimits(ctx context.Context, tx pgx.Tx, source wallet.ID, amount money.Amount, at time.Time) (bool, error) {
-	l := policy[amount.Currency().Code()]
-	if amount.MinorUnits() > l.perTransfer {
-		return false, nil
-	}
+// tooLarge reports whether amount is more than one transfer may move.
+func tooLarge(amount money.Amount) bool {
+	return amount.MinorUnits() > policy[amount.Currency().Code()].perTransfer
+}
+
+// withinDailyLimit reports whether a transfer of amount leaves the wallet
+// inside what it may send in 24 hours. Call it after the posting. The posting
+// holds the balance row of the wallet's account until the transaction ends,
+// so no other transfer from the wallet is between its own posting and its
+// commit, and two transfers cannot both read the same total.
+func withinDailyLimit(ctx context.Context, tx pgx.Tx, source wallet.ID, amount money.Amount, at time.Time) (bool, error) {
 	var sent int64
 	if err := tx.QueryRow(ctx, sentSince, source, at.Add(-24*time.Hour)).Scan(&sent); err != nil {
 		return false, fmt.Errorf("sum recent transfers: %w", err)
 	}
-	return sent <= l.daily-amount.MinorUnits(), nil
+	return sent <= policy[amount.Currency().Code()].daily-amount.MinorUnits(), nil
 }
 ```
+
+**A wallet has no lock of its own.** What keeps two transfers from one wallet apart is the row the ledger locks anyway: the posting takes the balance row of the source account and holds it until the transaction ends. So the daily total is read after the posting, and a transfer that is over it is refused then; the refusal ends the transaction's work, and the posting goes with it (`http.md` §5; test 13 and test 28). The limit on one transfer needs no read and is checked before anything is written. A transfer that is over the daily limit and is also more than the wallet holds is refused for the funds, because the ledger looks first.
+
+This was run on PostgreSQL 18.4 as `atlas_api`, under the role's own limits: twenty transfers of 100 at once from one wallet, with a daily limit of 1,000. Ten committed, the wallet had sent exactly 1,000, and the ten that were refused left no journal.
+
+Two other ways of holding a wallet were tried and are not used. The wallet's own row cannot be locked by the API role: PostgreSQL gives `FOR NO KEY UPDATE`, and `FOR KEY SHARE` too, only to a role that may update the table (`42501`), and no role may update a wallet. An advisory lock named for the wallet works, but its queue is one wait: `lock_timeout` covers the whole of it. With the role's 250 ms, of twenty transactions that each held the lock for 15 ms, four ended in a lock timeout, and at 25 ms ten did. A row lock is handed over at each commit and the limit starts again for each wait: the same twenty waited up to a second for the balance row and none timed out. Do not add either.
 
 ```go
 // file: internal/transfer/transfer.go
@@ -263,17 +669,19 @@ func New(now func() time.Time, authz *identity.Authorizer, l *ledger.Ledger) *Se
 // Create is the input to Service.Create.
 type Create struct {
 	Source      wallet.ID
-	Destination wallet.ID
+	Recipient   RecipientToken // from Service.Resolve, for this source wallet
 	Amount      money.Amount
 	Reference   string
 	Description string
 }
 
 // Create moves money between two wallets of one currency. When it returns
-// without an error the money has moved; when it returns an error nothing has.
+// without an error the money has moved. When it returns an error the
+// transaction must end without committing, as the caller's does: the daily
+// limit is checked after the posting, so a refusal can follow a posting.
 func (s *Service) Create(ctx context.Context, tx pgx.Tx, actor identity.Actor, cmd Create) (Transfer, error) {
 	perm := permissionFor(cmd.Amount)
-	src, err := wallet.Lock(ctx, tx, cmd.Source)
+	src, err := wallet.Find(ctx, tx, cmd.Source)
 	if errors.Is(err, wallet.ErrNotFound) {
 		return Transfer{}, s.authz.Missing(ctx, tx, actor, perm, identity.Resource{Type: "wallet", ID: cmd.Source.Bytes()})
 	}
@@ -286,27 +694,17 @@ func (s *Service) Create(ctx context.Context, tx pgx.Tx, actor identity.Actor, c
 	}
 
 	at := s.now()
-	switch {
-	case cmd.Amount.Currency() != src.Currency:
+	if cmd.Amount.Currency() != src.Currency {
 		return Transfer{}, allowed.Refuse(ErrCurrencyMismatch)
-	case cmd.Destination == cmd.Source:
-		return Transfer{}, allowed.Refuse(ErrSameWallet)
 	}
-	within, err := withinLimits(ctx, tx, src.ID, cmd.Amount, at)
-	if err != nil {
-		return Transfer{}, err
-	}
-	if !within {
+	if tooLarge(cmd.Amount) {
 		return Transfer{}, allowed.Refuse(ErrLimitExceeded)
 	}
-	dst, err := wallet.Find(ctx, tx, cmd.Destination)
-	if errors.Is(err, wallet.ErrNotFound) {
-		return Transfer{}, allowed.Refuse(ErrDestinationUnavailable)
-	}
+	dst, confirmed, err := recipient(ctx, tx, cmd.Recipient, src, at)
 	if err != nil {
 		return Transfer{}, err
 	}
-	if dst.Currency != src.Currency {
+	if !confirmed {
 		return Transfer{}, allowed.Refuse(ErrDestinationUnavailable)
 	}
 
@@ -327,6 +725,15 @@ func (s *Service) Create(ctx context.Context, tx pgx.Tx, actor identity.Actor, c
 	}
 	if err != nil {
 		return Transfer{}, err
+	}
+	// The posting now holds the source account's balance row, so no other
+	// transfer from this wallet can post until this transaction ends.
+	within, err := withinDailyLimit(ctx, tx, src.ID, cmd.Amount, at)
+	if err != nil {
+		return Transfer{}, err
+	}
+	if !within {
+		return Transfer{}, allowed.Refuse(ErrLimitExceeded)
 	}
 	if err := insert(ctx, tx, t); err != nil {
 		return Transfer{}, err
@@ -352,6 +759,38 @@ func notActive(ctx context.Context, db pg.DB, allowed identity.Decision, src wal
 	return allowed.Refuse(ErrDestinationUnavailable)
 }
 ```
+
+```go
+// file: internal/transfer/recipient.go, added
+
+const confirmedDestination = `
+	SELECT destination_wallet_id
+	FROM atlas_transfer.resolutions
+	WHERE resolution_id = $1 AND owner_id = $2 AND source_wallet_id = $3 AND expires_at > $4`
+
+// recipient returns the wallet a token names. A token counts only for the
+// organization and the source wallet it was issued for, and only until it
+// expires. Any other token is reported as not confirmed, with no reason.
+func recipient(ctx context.Context, db pg.DB, token RecipientToken, src wallet.Wallet, at time.Time) (wallet.Wallet, bool, error) {
+	var to wallet.ID
+	err := db.QueryRow(ctx, confirmedDestination, token, src.Owner, src.ID, at).Scan(&to)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return wallet.Wallet{}, false, nil
+	}
+	if err != nil {
+		return wallet.Wallet{}, false, fmt.Errorf("load recipient resolution: %w", err)
+	}
+	// A resolution's wallet always exists: the foreign key says so, and
+	// wallets are never deleted. A missing one is a fault, not an answer.
+	dst, err := wallet.Find(ctx, db, to)
+	if err != nil {
+		return wallet.Wallet{}, false, fmt.Errorf("load confirmed recipient: %w", err)
+	}
+	return dst, true, nil
+}
+```
+
+`Create` does not compare currencies or wallets with the destination. A resolution is issued only for another wallet of the source's currency, a wallet's currency never changes, and both tables carry the `CHECK` that source and destination differ. What can change in ten minutes is whether the destination may receive money, and the ledger decides that under its own locks when it posts: that is the revalidation ITR-005 asks for.
 
 Every refusal `Create` makes after `Require` has allowed the action goes through `allowed.Refuse` (`go.md` G-18). The audit entry of a refused transfer then names the source wallet and the decision, and that entry is the record of the attempt (§2): without the wrapping it would say that something was refused and not what. A failure of the system (a query that did not run) is returned as it is and is never wrapped.
 
@@ -379,17 +818,19 @@ func clean(s string) string {
 ```go
 // file: cmd/api/internal/server/transfers.go
 
-type destinationBody struct {
-	Type     string    `json:"type"`
-	WalletID wallet.ID `json:"wallet_id"`
+// recipientBody is how a request says where the money goes: by the token of
+// a recipient the sender has been shown (recipients.go), never by a wallet.
+type recipientBody struct {
+	Type           string                  `json:"type"`
+	RecipientToken transfer.RecipientToken `json:"recipient_token"`
 }
 
 type createTransferRequest struct {
-	SourceWalletID  wallet.ID       `json:"source_wallet_id"`
-	Destination     destinationBody `json:"destination"`
-	Amount          money.Amount    `json:"amount"`
-	ClientReference string          `json:"client_reference"`
-	Description     string          `json:"description,omitzero"`
+	SourceWalletID  wallet.ID     `json:"source_wallet_id"`
+	Destination     recipientBody `json:"destination"`
+	Amount          money.Amount  `json:"amount"`
+	ClientReference string        `json:"client_reference"`
+	Description     string        `json:"description,omitzero"`
 }
 
 // command checks presence and ranges (label is in request.go). Rules that need
@@ -400,8 +841,8 @@ func (q createTransferRequest) command() (transfer.Create, error) {
 		return transfer.Create{}, invalidField("source_wallet_id")
 	case q.Destination.Type != "atlas_wallet":
 		return transfer.Create{}, invalidField("destination/type")
-	case q.Destination.WalletID.IsZero(), q.Destination.WalletID == q.SourceWalletID:
-		return transfer.Create{}, invalidField("destination/wallet_id")
+	case q.Destination.RecipientToken.IsZero():
+		return transfer.Create{}, invalidField("destination/recipient_token")
 	case !q.Amount.IsPositive():
 		return transfer.Create{}, invalidField("amount")
 	case !label(q.ClientReference, 1, 100):
@@ -410,7 +851,7 @@ func (q createTransferRequest) command() (transfer.Create, error) {
 		return transfer.Create{}, invalidField("description")
 	}
 	return transfer.Create{
-		Source: q.SourceWalletID, Destination: q.Destination.WalletID, Amount: q.Amount,
+		Source: q.SourceWalletID, Recipient: q.Destination.RecipientToken, Amount: q.Amount,
 		Reference: q.ClientReference, Description: q.Description,
 	}, nil
 }
@@ -422,6 +863,7 @@ type transferResponse struct {
 	Amount          money.Amount       `json:"amount"`
 	Status          string             `json:"status"`
 	ClientReference string             `json:"client_reference"`
+	Description     string             `json:"description,omitzero"`
 	JournalIDs      []ledger.JournalID `json:"journal_ids"`
 	CreatedAt       time.Time          `json:"created_at"`
 	UpdatedAt       time.Time          `json:"updated_at"`
@@ -439,6 +881,7 @@ func toTransferResponse(t transfer.Transfer) transferResponse {
 		Amount:          t.Amount,
 		Status:          "completed",
 		ClientReference: t.Reference,
+		Description:     t.Description,
 		JournalIDs:      []ledger.JournalID{t.Journal},
 		CreatedAt:       t.CreatedAt,
 		UpdatedAt:       t.CreatedAt,
@@ -475,63 +918,50 @@ func (a *API) createTransfer(w http.ResponseWriter, r *http.Request, actor ident
 }
 ```
 
-`invalidField` takes the path of the field inside the body, as the other handlers in this package pass it.
+`invalidField` takes the path of the field inside the body, as the other handlers in this package pass it. `destinationBody`, which the response uses, is in `recipients.go` since P3-0.
 
 **Modify**
 
-- `internal/wallet`: export `Wallet.Resource()`; add the two functions other modules use, with these comments:
-
-  ```go
-  // Lock returns the wallet and holds its row until the transaction ends, so
-  // that two commands on one wallet run one after the other. It does not
-  // authorize: it is for use cases of other modules, which must.
-  func Lock(ctx context.Context, tx pgx.Tx, id ID) (Wallet, error)
-
-  // Find returns the wallet without locking it. It does not authorize.
-  func Find(ctx context.Context, db pg.DB, id ID) (Wallet, error)
-  ```
-
-  `Lock` selects `FOR NO KEY UPDATE`. Both return `ErrNotFound` when there is no row.
 - `internal/identity/permissions.go`: `TransferCreate`, `TransferCreateLarge`, `TransferRead`, with their rules. Kinds: customer and merchant; no purpose. Only `TransferCreateLarge` needs a step-up: a tenth `StepUp` constant, `StepUpTransferLarge StepUp = "transfer.create_large"`, which `Known()` now accepts and which is the rule's `stepUp`. The migration that adds the three permissions grants `transfer.create` and `transfer.create_large` to `customer_self`, `merchant_operator` and `merchant_admin`, and `transfer.read` to those and `merchant_viewer`. The three matrix tests of R4-3 (`TestRolePermissionMatrix`, `TestRoleGrantsAreAsRatified`, `TestEveryPermissionHasARule`) gain the three permissions.
-- `cmd/api/internal/server/errors.go`, one line each: `ledger.ErrInsufficientFunds` → 422 `INSUFFICIENT_AVAILABLE_BALANCE`; `ledger.ErrInvalidAmount` and `transfer.ErrSameWallet` → 422 `VALIDATION_FAILED` (the handler refuses both first, naming the member; these lines are for any other caller); `transfer.ErrLimitExceeded` → 422 `TRANSACTION_LIMIT_EXCEEDED`; `transfer.ErrDestinationUnavailable` → 422 `TRANSFER_DESTINATION_UNAVAILABLE`; `transfer.ErrSourceNotActive` → 423 `WALLET_FROZEN`. None is retryable.
-- `routes.go`: two lines, both `a.session`. `server.New` calls `ledger.Open` and builds `transfer.New`.
-- `internal/layout_test.go`: `transfer: {identity, ledger, wallet}`.
+- `cmd/api/internal/server/errors.go`, one line each: `ledger.ErrInsufficientFunds` → 422 `INSUFFICIENT_AVAILABLE_BALANCE`; `ledger.ErrInvalidAmount` → 422 `VALIDATION_FAILED` (the handler refuses it first, naming the member; the line is for any other caller); `transfer.ErrLimitExceeded` → 422 `TRANSACTION_LIMIT_EXCEEDED`; `transfer.ErrSourceNotActive` → 423 `WALLET_FROZEN`. None is retryable.
+- `routes.go`: two lines, both `a.session`. `server.New` calls `ledger.Open` and passes the ledger to `transfer.New`. The tests of P3-0 that build the service pass it too.
 - `.agents/skills/atlas-house-rules/references/http.md` §5: replace the illustrative transfer handler with the file above and take *(illustrative)* out of the block's header, so the template and the code agree.
 - `db/db_test.go` `TestRolePrivileges`: `atlas_api` holds `SELECT` and `INSERT` on `atlas_transfer.transfers`; `atlas_worker` and `atlas_reporting_read` hold `SELECT`; no role may `UPDATE` or `DELETE` a transfer.
 
 **Tests first**
 
-`internal/transfer` (real database; wallets opened and funded through `wallet.Service.Open` and `Ledger.PostDeposit`; the clock is a variable the test sets; unless a test says otherwise, an amount at or above the step-up threshold is sent by an actor whose step-up the helper renews whenever the clock moves; every test ends with `ledgertest.AssertConsistent`; a refusal made after authorization, in tests 6, 7, 8, 10, 11, 12 and 14, is also asserted to be a `*identity.RefusedError` whose target is the source wallet):
+`internal/transfer` (real database; wallets opened and funded through `wallet.Service.Open` and `Ledger.PostDeposit`; the clock is a variable the test sets; unless a test says otherwise, the sender takes a recipient token from `Service.Resolve` just before sending, and an amount at or above the step-up threshold is sent by an actor whose step-up the helper renews whenever the clock moves; every test ends with `ledgertest.AssertConsistent`; a refusal made after authorization, in tests 6, 7, 8, 10, 11, 12, 14 and 28, is also asserted to be a `*identity.RefusedError` whose target is the source wallet):
 
 1. `TestCreateMovesMoneyAndRecordsIt` — A holds `1000000`, sends `250000` to B: balances `750000` and `250000`; one transfer row with the journal, `policy_version` 1, the actor and the clock's time; one journal whose reference is the transfer; one `allowed` audit entry for `transfer.create` on wallet A by that actor.
 2. `TestFailureAfterPostingLeavesNothing` — the transaction is rolled back after `Create` returns: no transfer, no journal, balances unchanged.
 3. `TestCreateFollowsTheRole` — `customer_self`, `merchant_operator`, `merchant_admin` may; `merchant_viewer` and a machine credential may not (`identity.ErrDenied`, not concealed).
 4. `TestLargeTransferNeedsAStepUp` — `50000000` NGN without a step-up: denied with reason `step_up_required`; `49999999` goes through; with a step-up for `transfer.create_large` inside five minutes it goes through and the audit entry names `transfer.create_large`.
 5. `TestStepUpForAnotherPermissionOrTooOldDoesNotCount`.
-6. `TestTransferToTheSameWalletIsRefused` — `ErrSameWallet`.
+6. `TestATokenCountsOnlyWhereAndWhileItWasIssued` — table: a token that matches no resolution; a token at the moment it expires (the clock stands at its `ExpiresAt`); a token another organization was issued for the same destination; a token this organization was issued for another of its own wallets. Each is `ErrDestinationUnavailable`, and nothing is written. One second before its end the token sends, and it sends a second transfer too.
 7. `TestAmountMustBeInTheWalletsCurrency` — `ErrCurrencyMismatch`.
-8. `TestUnusableDestinationsGetOneAnswer` — table: unknown wallet; wallet of another currency; frozen; closed. Each is `ErrDestinationUnavailable`, and nothing is written.
+8. `TestADestinationThatStoppedReceivingIsRefused` — table: the destination is frozen after the token was issued; it is closed after the token was issued. Each is `ErrDestinationUnavailable`, and nothing is written.
 9. `TestSourceOfAnotherOrganizationLooksMissing` — another organization's wallet and an identifier that matches nothing both give a concealed `*identity.DeniedError`.
 10. `TestFrozenSourceIsNamed` — `ErrSourceNotActive`.
 11. `TestTransferAboveTheLimitIsRefused` — `500000001` NGN with a balance that covers it: `ErrLimitExceeded`; `500000000` goes through.
-12. `TestDailyLimitIsARollingWindow` — four transfers of `500000000` at 09:00 go through; a fifth at 09:01 is `ErrLimitExceeded`; at 09:00:01 the next day one goes through. The clock is the only thing that changes.
-13. `TestConcurrentTransfersCannotPassTheDailyLimitTogether` — the wallet has sent `1900000000` today and holds enough; eight goroutines each send `100000000`: exactly one succeeds.
+12. `TestDailyLimitIsARollingWindow` — the wallet holds enough for six. Four transfers of `500000000` at 09:00 go through; a fifth at 09:01 is `ErrLimitExceeded`; at 09:00:01 the next day one goes through. The clock is the only thing that changes.
+13. `TestConcurrentTransfersCannotPassTheDailyLimitTogether` — the wallet has sent `1900000000` today and holds enough; eight goroutines each send `100000000`: exactly one succeeds, seven are `ErrLimitExceeded`, the wallet has sent `2000000000`, and there is one journal more than before.
 14. `TestConcurrentTransfersCannotSpendTheSameMoney` — balance `100`, twenty concurrent transfers of `10` to twenty wallets: exactly ten succeed, ten are `ledger.ErrInsufficientFunds`, the balance is `0`, and there are ten transfer rows.
 15. `TestDescriptionIsCleaned` — table of input and stored value: a newline and a tab become single spaces; an escape character and a right-to-left override each become a space; leading, trailing and repeated spaces collapse; `<script>alert(1)</script>` and `=HYPERLINK("x")` are stored unchanged; an emoji joined with U+200D is unchanged.
 16. `TestRandomTransfersMatchModelProperty` (`rapid`) — one database for the whole property and, for each case, four fresh wallets in one currency (`testing.md` §5); random transfers including ones that must fail: after each, the result and every balance equal a model kept in the test; at the end `ledger.Verify` reports nothing and the wallets' total equals what was deposited.
 17. `TestEverySupportedCurrencyHasLimits`.
+28. `TestATransferOverTheDailyLimitLeavesNoPosting` — the wallet has sent `2000000000` today and holds enough. Inside `pg.InTx`, `Create` for `1` returns `ErrLimitExceeded`; afterwards there is no journal for it, both balances are what they were, and there is no transfer row. `TestFundsAreLookedAtBeforeTheDailyLimit` — the same wallet holding `0`: `ledger.ErrInsufficientFunds`.
 
 `cmd/api/internal/server` (through `apitest`):
 
 18. `TestCreateTransferRefusesMalformedRequests` — two tables, and no row has any effect.
-    - *What cannot be decoded* is 400 `REQUEST_MALFORMED` with no `errors` member, because the decoder stops at the first thing it cannot read: an unknown member at the top level, and one inside `amount`; `amount_minor` as a number, as `"1.5"` and as twenty digits; a lower-case currency; an `amount` without its `currency`.
-    - *What decodes and is not allowed* is 422 `VALIDATION_FAILED` with one entry in `errors`, whose pointer is given here: `source_wallet_id` missing (`/source_wallet_id`); `destination` missing, or its `type` `beneficiary` (`/destination/type`); a destination without `wallet_id`, or one that is the source wallet (`/destination/wallet_id`); `amount` missing, or its `amount_minor` `"0"` or `"-1"` (`/amount`); an amount in a currency other than the source wallet's (`/amount/currency`); `client_reference` missing, empty, 101 characters long, or holding a newline (`/client_reference`); a 281-character description (`/description`).
+    - *What cannot be decoded* is 400 `REQUEST_MALFORMED` with no `errors` member, because the decoder stops at the first thing it cannot read: an unknown member at the top level, and one inside `amount`; a destination that names a `wallet_id`, with or without a token beside it; a `recipient_token` that is a wallet identifier; `amount_minor` as a number, as `"1.5"` and as twenty digits; a lower-case currency; an `amount` without its `currency`.
+    - *What decodes and is not allowed* is 422 `VALIDATION_FAILED` with one entry in `errors`, whose pointer is given here: `source_wallet_id` missing (`/source_wallet_id`); `destination` missing, or its `type` `beneficiary` (`/destination/type`); a destination without `recipient_token` (`/destination/recipient_token`); `amount` missing, or its `amount_minor` `"0"` or `"-1"` (`/amount`); an amount in a currency other than the source wallet's (`/amount/currency`); `client_reference` missing, empty, 101 characters long, or holding a newline (`/client_reference`); a 281-character description (`/description`).
 19. `TestSameKeyAndBodyCreatesOneTransfer` — the second response is byte-identical and carries `Idempotency-Replayed: true`; one transfer, one journal.
 20. `TestSameKeySentConcurrentlyCreatesOneTransfer` — eight goroutines against two handlers that share the database: one transfer; every response is the 201 or 409 `IDEMPOTENCY_REQUEST_IN_PROGRESS`.
 21. `TestSameKeyWithADifferentBodyIsRefused` — a different amount, then a different description: 409 `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST`; one transfer.
 22. `TestRetryAfterALostResponseReturnsTheFirstTransfer` — the first request's response writer fails after the handler commits; the retry returns the original 201.
-23. `TestRefusalIsStoredForItsKey` — insufficient funds; the wallet is then funded; the same key still answers 422; a new key succeeds. `TestARefusedTransferIsAuditedWithItsWallet` — one request for each refusal the use case makes after authorization (an amount in another currency, an amount above the limit, an unusable destination, a frozen source, insufficient funds): each leaves exactly one `refused` audit entry, whose reason is the response's code, whose target is the source wallet and which names a decision.
-24. `TestCreatedTransferReadsBackTheSame` — the body of the 201 and the body of `GET` at its `Location` are byte-identical.
+23. `TestRefusalIsStoredForItsKey` — insufficient funds; the wallet is then funded; the same key still answers 422; a new key succeeds. `TestARefusedTransferIsAuditedWithItsWallet` — one request for each refusal the use case makes after authorization (an amount in another currency, an amount above the limit, a token that has expired, a frozen source, insufficient funds, a wallet that has reached its daily limit): each leaves exactly one `refused` audit entry, whose reason is the response's code, whose target is the source wallet and which names a decision. The last of them had posted before it was refused: afterwards the ledger holds no journal for it and both balances are what they were.
+24. `TestCreatedTransferReadsBackTheSame` — the body of the 201 and the body of `GET` at its `Location` are byte-identical. Its `destination` names the wallet the token stood for. A transfer created with the description `" rent \n share "` shows `"rent share"` in both; one created without a description has no `description` member.
 25. `TestRecipientCannotReadTheTransfer` — 404, the same bytes as an unknown identifier apart from the request identifier.
 26. The conformance suite gains both operations, every documented error with its code, and the wallet and transfer cases of `TestOthersResourcesLookLikeMissingOnes`.
 27. `BenchmarkCreateTransfer` — through the handler, parallel, distinct wallet pairs. Not gated. Put the figures and the `EXPLAIN (ANALYZE, BUFFERS)` of `sentSince` for a wallet with 10,000 transfers in the pull request.
@@ -539,14 +969,14 @@ func (a *API) createTransfer(w http.ResponseWriter, r *http.Request, actor ident
 **Steps**
 
 1. Contract and generated types.
-2. Identity permissions and the step-up action. Wallet `Lock`, `Find`, `Resource`.
-3. Migration; `internal/transfer` with tests 1–17, in order.
+2. Identity permissions and the step-up action.
+3. Migration; `internal/transfer` with tests 1–17 and 28, in order.
 4. Handlers and error mappings with tests 18–26. Run the concurrency tests twenty times: `task test:db:repeat PKG=./internal/transfer RUN=Concurrent` and `task test:db:repeat PKG=./cmd/api/internal/server RUN=Concurrently`. A plain `go test -count=20` skips every database test and reports success.
 5. The benchmark and the query plan.
 
-**Accept** `task check`; `task test:db`; the two `task test:db:repeat` runs of step 4; `task db:drill`; by hand on `task up`: sign in as the seeded merchant and take its NGN wallet's identifier from `GET /v1/wallets`; sign in as the seeded customer, send NGN 1,000.00 (`"amount_minor": "100000"`) to that wallet with `curl`, and read both balances.
+**Accept** `task check`; `task test:db`; the two `task test:db:repeat` runs of step 4; `task db:drill`; by hand on `task up`: sign in as the seeded merchant and take its NGN wallet's identifier from `GET /v1/wallets`; sign in as the seeded customer, resolve that wallet, send NGN 1,000.00 (`"amount_minor": "100000"`) to the token with `curl`, and read both balances.
 
-**Do not** add a status or version column, a cancel operation, an outbox message, a fee, a hold, a counter table, a recipient lookup, a `description` member on `Transfer` (D-21), or a retry inside the use case. Do not catch `ledger.ErrInsufficientFunds` to check the balance first: the ledger is the only judge of funds.
+**Do not** add a status or version column, a cancel operation, an outbox message, a fee, a hold, a counter table, a `wallet_id` in the request's destination, a way to send without a token, a used-once mark on a token, or a retry inside the use case. Do not catch `ledger.ErrInsufficientFunds` to check the balance first: the ledger is the only judge of funds.
 
 **Commit** `transfer: atomic wallet-to-wallet transfers with limits and step-up`
 
@@ -763,6 +1193,7 @@ History is read from the postings. Each posting carries the wallet account's own
 
 - `cmd/worker/config.go`: `ATLAS_LEDGER_VERIFY_INTERVAL` (duration, default `15m`, minimum `1m`).
 - `cmd/worker/main.go`: a third loop beside the outbox and purge loops. On each tick, in one `pg.InTx`: take `pg_try_advisory_xact_lock(7238003)`; if another worker holds it, do nothing; otherwise call `ledger.Verify(ctx, tx, now)`. After the transaction commits, record the result and log one line: `ledger verified` with the run, the number of accounts and the number of variances, at error level when there is any.
+
 - Metrics, registered once in `cmd/worker`: counter `atlas.ledger.verify.runs` with `outcome` = `clean`, `variance` or `error`; gauge `atlas.ledger.verify.variances` (the last finished run); gauge `atlas.ledger.verify.last_run` (Unix seconds of the last finished run).
 - `docs/runbooks/LEDGER_VARIANCE.md`: add the two conditions that need a person: `variances` above zero, and `last_run` older than three intervals.
 - `deploy/local/dev.env`: the variable, set to `1m` for development.
@@ -789,24 +1220,32 @@ Verification runs under the worker role's statement timeout. If a run ever appro
 
 ## P3-5 · Send-money screens
 
-**Goal** A person sends money, sees exactly why when they cannot, and sees the result in the wallet's history.
+**Goal** A person checks who they are about to pay, sends money, sees exactly why when they cannot, and sees the result in the wallet's history.
 
-**Needs** P3-1, P3-2, P3-3, P2-2.
+**Needs** P3-0, P3-1, P3-2, P3-3, P2-2.
 
 **Read first** `frontend.md` in full; `apps/web/src/features/wallets/`; `apps/web/src/app/principal.ts` and the rules of R5-3 it follows; `apps/web/src/app/shell.tsx` and `apps/web/src/routes/signed-out/page.tsx`.
 
-**Create** `apps/web/src/features/transfers/`: `standing.ts` (below, verbatim), `queries.ts` (`useSendTransfer`, exactly as `frontend.md` §3 gives it; `useWalletHistory`; and `useTransferCheck`, described under Behaviour), `send-money.tsx`, `history.tsx`, their tests. `src/api/keys.ts` gains `walletKeys.history` and `transferKeys`. `src/api/operations.ts` gains `createTransfer`, `listTransfers` and `listWalletTransactions`, written as R5-2 writes the others. `money.ts` gains `parseAmount`, exactly as `frontend.md` §3 gives it: it turns what a person types (`1500`, `1,500.50`) into minor units using the currency's exponent and string arithmetic only, and returns `null` for anything else, including more decimals than the currency has.
+**Create** `apps/web/src/features/transfers/`: `standing.ts` (below, verbatim), `queries.ts` (`useSendTransfer`, exactly as `frontend.md` §3 gives it; `useResolveRecipient`, below; `useWalletHistory`; and `useTransferCheck`, described under Behaviour), `send-money.tsx`, `history.tsx`, their tests. `src/api/keys.ts` gains `walletKeys.history` and `transferKeys`. `src/api/operations.ts` gains `resolveRecipient`, `createTransfer`, `listTransfers` and `listWalletTransactions`, written as R5-2 writes the others. `money.ts` gains `parseAmount`, exactly as `frontend.md` §3 gives it: it turns what a person types (`1500`, `1,500.50`) into minor units using the currency's exponent and string arithmetic only, and returns `null` for anything else, including more decimals than the currency has.
 
 ```ts
 // src/features/transfers/standing.ts
 import { useSyncExternalStore } from "react";
 import { sessionToken } from "../../api/client";
-import { ApiError } from "../../api/error";
+import { type ApiError, isApiError } from "../../api/error";
 import { createTransfer } from "../../api/operations";
 import type { components } from "../../generated/openapi";
 
 type TransferRequest = components["schemas"]["CreateTransferRequest"];
 type Transfer = components["schemas"]["Transfer"];
+
+/** Who the money goes to, as the person saw it when they confirmed it. The request names it by token only. */
+export type Recipient = {
+  /** The wallet identifier the person entered. */
+  readonly wallet: string;
+  /** The owner's masked name, as the API gave it. */
+  readonly name: string;
+};
 
 /** One request to move money, with what makes every repeat the same request in the same session. */
 export type Attempt = {
@@ -817,6 +1256,7 @@ export type Attempt = {
   readonly key: string;
   /** The CSRF token of the session that sent it first. */
   readonly csrfToken: string;
+  readonly recipient: Recipient;
   readonly body: TransferRequest;
 };
 
@@ -872,14 +1312,12 @@ function inDoubt(entry: Standing): boolean {
 }
 
 function find(principal: string, organization: string): Standing | undefined {
-  return standing.find(
-    (entry) => entry.attempt.principal === principal && entry.attempt.organization === organization,
-  );
+  return standing.find((entry) => entry.attempt.principal === principal && entry.attempt.organization === organization);
 }
 
 /** A new attempt: a new key, and the CSRF token of the session as it is now. */
-export function newAttempt(principal: string, organization: string, body: TransferRequest): Attempt {
-  return { principal, organization, key: crypto.randomUUID(), csrfToken: sessionToken(), body };
+export function newAttempt(principal: string, organization: string, recipient: Recipient, body: TransferRequest): Attempt {
+  return { principal, organization, key: crypto.randomUUID(), csrfToken: sessionToken(), recipient, body };
 }
 
 /**
@@ -913,7 +1351,7 @@ export async function send(attempt: Attempt): Promise<Transfer> {
 export function afterFailure(attempt: Attempt, doubt: boolean, cause: unknown): Standing {
   // Only a refusal in the API's own form says anything about the transfer. A
   // lost answer, an answer from something in between and a server failure do not.
-  if (!(cause instanceof ApiError) || cause.retryable || cause.code === "UNKNOWN" || cause.status >= 500) {
+  if (!isApiError(cause) || cause.retryable || cause.code === "UNKNOWN" || cause.status >= 500) {
     return { status: "unknown", attempt, repeatable: true };
   }
   // The refusal of a first request, or the answer the API keeps under the key.
@@ -988,6 +1426,49 @@ export function useLostTransfer(): boolean {
 
 `createTransfer` is the operation's function in `src/api/operations.ts`; it passes `idempotencyKey` and `csrfToken` on to `api` as its options.
 
+```ts
+// src/features/transfers/queries.ts
+type Resolution = components["schemas"]["ResolveRecipientRequest"];
+
+/** Asks who owns a wallet before money is sent to it. */
+export function useResolveRecipient() {
+  return useMutation({
+    // The key is made when the person presses Check recipient. A check that
+    // got no answer is made again under a new key: a resolution moves nothing,
+    // and one that was made unseen expires by itself.
+    mutationFn: (input: { key: string; body: Resolution }) => resolveRecipient(input.body, { idempotencyKey: input.key }),
+  });
+}
+```
+
+```tsx
+// src/features/transfers/send-money.tsx
+type Resolved = components["schemas"]["RecipientResolution"];
+type Check = ReturnType<typeof useResolveRecipient>;
+
+/**
+ * The recipient the person may send to now: the answer of the last check,
+ * while the form still names the two wallets that check named, and unless a
+ * transfer sent with its token was refused because the token could not be
+ * used. Nothing remembers a confirmation: it is worked out on every render.
+ */
+function confirmedRecipient(
+  check: Pick<Check, "data" | "variables">,
+  source: string,
+  wallet: string,
+  standing: Standing | undefined,
+): Resolved | undefined {
+  const asked = check.variables?.body;
+  if (check.data === undefined || asked === undefined) return undefined;
+  if (asked.source_wallet_id !== source || asked.destination.wallet_id !== wallet) return undefined;
+  const spent =
+    standing?.status === "refused" &&
+    standing.error.code === "TRANSFER_DESTINATION_UNAVAILABLE" &&
+    standing.attempt.body.destination.recipient_token === check.data.recipient_token;
+  return spent ? undefined : check.data;
+}
+```
+
 **Modify**
 
 - `src/app/principal.ts` (R5-3): two lines.
@@ -1003,19 +1484,26 @@ The form and the history get no path of their own: a step-up returns the browser
 
 **Behaviour**
 
-- The form: source wallet (the organization's wallets; it also fixes the currency of the amount), recipient wallet identifier, amount, reference, optional description. Each has a label and its own error text. The submit button shows the formatted amount.
-- The form checks what it can before it sends: the recipient has the form of a wallet identifier (`wal_` and 26 characters) and is not the source wallet, the amount parses and is above zero, the reference has 1 to 100 characters, the description at most 280. The API checks all of it again. A member it cannot read at all is answered 400 `REQUEST_MALFORMED` with no member named, which is why the form must not send one.
+- The form: source wallet (the organization's wallets; it also fixes the currency of the amount), recipient wallet identifier with **Check recipient** beside it, amount, reference, optional description. Each has a label and its own error text. The submit button shows the formatted amount.
+- **The recipient is confirmed before anything is sent (D-21).**
+  - **Check recipient** first looks at the field itself: what was typed, without the space around it, has the form of a wallet identifier (`wal_` and 26 characters) and is not the source wallet. Otherwise the field shows its message and nothing is asked.
+  - Then it calls `useResolveRecipient` with a key made in that handler (`crypto.randomUUID()`) and the body `{ source_wallet_id, destination: { type: "atlas_wallet", wallet_id } }`. While the check is unanswered the button says "Checking…" and does nothing (`aria-disabled`, F-9).
+  - Answered, the form says under the field "Sending to", followed by the masked name as the API gave it, rendered as text.
+  - Refused, the field shows why, by `code` (F-8): `TRANSFER_DESTINATION_UNAVAILABLE` is "This wallet cannot receive money from the wallet you chose. Check the identifier and the currency."; `VALIDATION_FAILED` is the field's own message; `CSRF_VALIDATION_FAILED` and `CSRF_TOKEN_UNAVAILABLE` are "Your session changed. Check the recipient again."; anything else, a lost answer included, is the generic failure with the request identifier. This is the check's own mutation: its `error` is shown as it is, because a check that is lost with its form has cost nothing.
+  - What is confirmed is what `confirmedRecipient` returns, and the form keeps no state for it. Typing in the recipient field or choosing another source wallet takes the confirmation away, and so does a transfer that was refused because its token could not be used; a form that is rendered anew has none. Until there is one, **Send** does nothing (`aria-disabled`, F-9) and the form says under the recipient field "Check the recipient before you send."
+  - The form does not read `expires_at`: the browser's clock decides nothing. A token that has gone stale is refused when it is sent, and that refusal asks for a new check.
+- The form checks what else it can before it sends: the amount parses and is above zero, the reference has 1 to 100 characters, the description at most 280. The API checks all of it again. A member it cannot read at all is answered 400 `REQUEST_MALFORMED` with no member named, which is why the form must not send one.
 - **One key per transfer, kept until the transfer has an end the person has seen.** What stands between **Send** and that end is not the form's own state. `standing.ts` holds it, in the page's memory and nowhere else (F-2), at most one transfer for each person and organization. Three things about it are deliberate:
   - *It is outside the component.* A switch of organization or a membership change in another tab, and a page restored from the browser's history, render the page again while a request may still be unanswered. A form that kept the key in `useState` would come back empty with no warning, and the next **Send** would be a second payment. This is the one named exception to `frontend.md` F-6.
   - *It holds everything the person must still see, a refusal included.* The form shows nothing from the mutation: not its `error`, not its `data`. A mutation's result belongs to the component that started it, and that component may be gone when the answer comes.
   - *It keeps the CSRF token with the key, and every repeat is sent with that token.* A key counts only for the person and the organization that used it (`http.md` §5): under another organization the same key is a new request, and what that request is answered says nothing about this transfer. The page cannot know which session a later request will run in, because another tab can switch organization at any moment. The API can: it accepts a CSRF token only in the session that issued it, as that session was then (R3-3), and refuses anything else before the command runs. So a repeat either reaches the key it was first sent under, or is refused with `CSRF_VALIDATION_FAILED` and changes nothing. The form never compares principals or organizations to decide whether a repeat is safe.
 
-  The form reads `useStanding(principal, organization)`. What the person types is the form's own state (`useState`). When the form is rendered while a transfer stands, that state starts from the attempt's body (the amount as `formatMoney` shows it, without the currency code), so that the fields then hold what was sent.
-  - *Nothing stands.* The person fills in the fields. **Send** checks them and calls the mutation with `newAttempt(principal, organization, body)`.
+  The form reads `useStanding(principal, organization)`. What the person types is the form's own state (`useState`). When the form is rendered while a transfer stands, that state starts from the attempt (the recipient field from `recipient.wallet`; the amount as `formatMoney` shows it, without the currency code), so that the fields then hold what was sent. While a transfer is `sending` or `unknown`, the line under the recipient field is "Sending to" and the attempt's `recipient.name`, and **Check recipient** does nothing (`aria-disabled`).
+  - *Nothing stands.* The person fills in the fields and checks the recipient. **Send** checks the other fields and calls the mutation with `newAttempt(principal, organization, recipient, body)`: `recipient` is the wallet identifier that was checked and the masked name that was shown, and the body's destination is `{ type: "atlas_wallet", recipient_token }` from the same answer.
   - *`sending`.* The fields are read-only and no button on the form does anything (`aria-disabled`, F-9): **Send**, and when the request is a repeat, **Try again** and **Start a new transfer**. The form takes this from the standing, which `send` sets before the request leaves, and it treats a mutation that is still pending the same way (F-9). The mutation's own state reaches React a moment after the click; the standing does not wait.
   - *`unknown`.* The fields are read-only. While `repeatable`, the form says "We could not confirm this transfer. Try again: it cannot be sent twice." and offers **Try again**, which calls the mutation with the same attempt, and **Start a new transfer**. Once it is not, the form says "This transfer can no longer be confirmed from this page, because you have signed in again, verified or changed organization since you sent it. It may have gone through." and offers **Start a new transfer** only.
   - *`refused`.* The transfer was not made. The fields can be edited again and hold what was sent, and the refusal (`standing.error`) is shown as the table below says. It stays until the next **Send**, whose attempt replaces it, or until the person closes it where the table makes it a dialog (`dismiss`).
-  - *`sent`.* The receipt (amount, recipient identifier, reference, time, transfer identifier) in place of the form, with **Send another**, which calls `dismiss` and empties the fields.
+  - *`sent`.* The receipt (amount, the recipient's masked name and wallet identifier, reference, time, transfer identifier) in place of the form, with **Send another**, which calls `dismiss` and empties the fields.
 
   Which answer ends a transfer's standing is decided in `afterFailure` and nowhere in the form:
   - a 201 is the receipt;
@@ -1047,7 +1535,7 @@ The form and the history get no path of their own: a step-up returns the browser
   |---|---|
   | `INSUFFICIENT_AVAILABLE_BALANCE` | "This wallet does not have enough available." under the amount |
   | `TRANSACTION_LIMIT_EXCEEDED` | "This is above what this wallet may send right now." under the amount |
-  | `TRANSFER_DESTINATION_UNAVAILABLE` | "This wallet cannot receive this transfer. Check the identifier and the currency." under the recipient |
+  | `TRANSFER_DESTINATION_UNAVAILABLE` | "This recipient can no longer be used. Check the recipient again." under the recipient. The confirmation is gone (`confirmedRecipient`), so **Send** does nothing until the recipient has been checked again; that check says whether the wallet can still receive |
   | `WALLET_FROZEN` | a notice on the form, "This wallet is frozen and cannot send money." The form shows the same notice, and **Send** does nothing (`aria-disabled`, F-9), whenever the chosen wallet's `status` in the wallets query is `frozen`, whether or not anything was sent. That query is read again after every request for a transfer and when the page becomes visible again (the library's default, which R5-2 leaves on; it listens to `visibilitychange`, not to `focus`), so the form recovers when the wallet does, also for a person who has one wallet |
   | `VALIDATION_FAILED` | the message beside each field named in `errors`; if none is named, the generic failure |
   | `STEP_UP_REQUIRED` | a dialog: "Sending this amount needs you to verify it's you. After you verify, you will come back to this page: enter the transfer again within five minutes." with **Verify** and **Go back**. Closing it, by **Go back** or Escape, calls `dismiss` |
@@ -1064,34 +1552,203 @@ Three modules keep state between tests (`frontend.md` §4). Every test file of t
 
 1. `parseAmount` — table: `"1500"` NGN → `150000n`; `"1,500.50"` → `150050n`; `"0.5"` → `50n`; `" 2 "` → `200n`; `"90071992547409.93"` → `9007199254740993n`; `""`, `"abc"`, `"1.505"`, `"-1"`, `"+1"`, `"1e3"`, `"１２"`, `".5"`, `"5."`, `"01"`, `"1,5"`, `"12,34"`, `"1 500"` → `null`; and what it reads from `formatMoney`'s output without the currency code is the amount that was formatted.
 2. `standing.test.ts`: `afterFailure`, one table. For a first request: a lost answer (`RESPONSE_LOST`), a 404 with code `UNKNOWN`, a 500 that is not marked retryable and a value that is not an `ApiError` give `unknown`, repeatable; a 422 `INSUFFICIENT_AVAILABLE_BALANCE`, a 400 `REQUEST_MALFORMED`, a 403 `CSRF_VALIDATION_FAILED` and the client's own `CSRF_TOKEN_UNAVAILABLE` give `refused` with that error. For a repeat: the lost answer, the `UNKNOWN` 404 and the 400, which is not recorded, give `unknown`, repeatable; a recorded 422 and a recorded 404 `NOT_FOUND_OR_CONCEALED` give `refused`; the 403 `CSRF_VALIDATION_FAILED` gives `unknown`, not repeatable.
-3. `standing.test.ts`: `send` and what it keeps, with `fetch` replaced. A 201 stands as `sent` until `dismiss`. A refusal stands as `refused`, with its error, until `dismiss` or the next `send`, which may carry a new key. After a lost answer the same attempt is sent again with the same `Idempotency-Key` and the CSRF token of the first request, although an answer of `GET /v1/me` has given the client a newer token in between. While a transfer of the same person and organization is on its way, unknown or on a receipt, `send` with another key, and with another object that carries the same key, rejects and no request is made; so does a second `send` of an attempt that is on its way, and a `send` after a repeat was answered `CSRF_VALIDATION_FAILED`. Another organization and another person see nothing of it, and each may have one of its own. An answer that arrives after `forgetTransfers()` leaves nothing standing. `dismiss` does nothing to a request that is on its way. While a transfer is `sending` or `unknown`, `unconfirmed()` is true and a cancelable `beforeunload` event dispatched on `window` is prevented; after a 201, after a refusal, after `dismiss`, after `forgetTransfers()` and after `forgetPerson` for another person neither holds, while `forgetPerson` for the person whose transfer stands changes nothing. `useLostTransfer` is false after a `forgetTransfers()` that dropped nothing, a receipt or a refusal; it is true after one that dropped a transfer of unknown outcome, and still true after a second `forgetTransfers()` and after `forgetPerson` for the person who sent that transfer; `dismissLost()` then makes it false. `forgetPerson` for anyone else makes it false at once, and one that drops another person's transfer of unknown outcome leaves it false. `useUnconfirmedElsewhere` is true only for the same person asking from another organization while the outcome is unknown. The three hooks are read through `renderHook` and give the new value after each change. `newAttempt` gives two different keys of the form the contract asks for, and the client's present token.
-4. `sends what the person entered, once` — the request body carries `amount_minor` as a string and the `Idempotency-Key` header; two clicks in one tick, and a click while the request is unanswered, send nothing more.
-5. `keeps one key until the outcome is known` — after a network failure, after a 201 whose body is cut off, after a 503 and after a 404 that is not a problem document, and after an answer of `GET /v1/me` has then given the client a newer token: the fields are read-only, and **Try again** sends the same body, the same `Idempotency-Key` and the CSRF token the first request carried, not the newer one. From there, each in its own case: a 400 without `Idempotency-Replayed` leaves the form as it was, and the next **Try again** sends the same key again; a 422 carrying `Idempotency-Replayed` shows its refusal, the fields can be edited and still hold what was sent, and the next submission has a new key; a 201 shows the receipt; a 403 `CSRF_VALIDATION_FAILED` takes **Try again** away, shows the "can no longer be confirmed" message and leaves **Start a new transfer**. While a repeat is unanswered both buttons carry `aria-disabled` and a click on either sends nothing and opens nothing. A 422 answered to a first request returns to the fields, and the next submission has a new key.
-6. `the warning shows what the API has after the click` — the replaced `fetch` counts the requests to `GET /v1/transfers`; until the click there is none. The transfer's answer is lost. **Start a new transfer** makes exactly one such request, with the reference that was sent, and one for the source wallet, and the test holds both answers. Until they are released the dialog says "Looking for the transfer…", lists nothing, and its **Start a new transfer** carries `aria-disabled`: a click on it changes nothing. Released with one transfer: the dialog lists its amount, recipient and time, and only then does confirming empty the form, and the next submission has a new key. Released with an empty page: the "No transfer with this reference was found" line, and confirming works. In two further cases the list is answered 503, and the wallet is answered 404 while the list answers with an empty page: each time the button stays inert and the dialog says the transfers could not be read. **Go back** changes nothing, and a second **Start a new transfer** makes a second request.
-7. `an unconfirmed transfer outlives the form` — with the outcome unknown, the form is unmounted and rendered again, as a security boundary does: the same read-only fields, and **Try again** sends the same key. Unmounted while the request is unanswered and rendered again after its 201 arrived: the receipt. The same after its 422 arrived: the fields hold what was sent and the refusal is shown. Rendered for another organization: empty fields, the notice that a transfer of another organization is not confirmed, and a submission there carries a new key and never the first one; rendered for the first organization again: the read-only fields, and no such notice.
-8. `shows each refusal where it belongs` — one case per row of the table above. For the frozen wallet also: with `status` `frozen` in the wallets answer, the notice is shown and **Send** is inert before anything was sent; after a wallets answer with `active`, it sends.
-9. `offers verification for a large amount and starts the step-up` — the dialog says the transfer must be entered again; **Verify** posts a challenge for `transfer.create_large` (the test leaves that request unanswered, as R5-3 test 10 does, so the document never leaves the page); **Go back** closes the dialog, the fields keep what was typed and nothing stands; a page rendered afresh, as after the return, shows no notice.
-10. `shows the receipt and reads balances and history again` — after a 201, and after a request that failed as well. The receipt is on the screen while those reads are still unanswered.
-11. `renders a hostile description as text` — `<img src=x onerror=alert(1)>` appears as characters and creates no element.
-12. `pages history with Load more`.
-13. `does not send a recipient that is not a wallet identifier, a zero amount or an empty reference` — each shows its own message and no request is made.
-14. `an unknown outcome is not lost without a word` — with the outcome unknown: **Sign out** opens its question and no logout is sent; **Go back** leaves everything as it was; the question's **Sign out** sends the logout. When the session then ends (`GET /v1/me` refused twice, R5-3), the signed-out page shows the notice about the unconfirmed transfer, and still shows it after another tab has reported the same end; when it ends with nothing in doubt, the page shows none. When `GET /v1/me` then names the same person again, the form shows its notice above empty fields and a click on **Send** sends nothing; after **I have checked** the notice is gone and **Send** sends. When `GET /v1/me` names another person of the same organization, in place of that end or after it, nothing about the transfer is on the page, and the form that person gets is empty, has no notice and sends.
-15. End to end, two journeys added after those of R5-4. Each reads the balances first and asserts the change it caused. The journey first reads the merchant's NGN wallet identifier from the merchant's wallet card (P2-2). The seeded customer sends `1,000.00` NGN to it: the customer's balance falls by exactly `NGN 1,000.00` and their history shows it; the merchant, signed in separately, sees it arrive with the description. Then the customer sends `500,000.00` NGN: the form offers verification, the customer completes the step-up, enters the transfer again, and the balance falls by exactly `NGN 500,000.00`.
+3. `standing.test.ts`: `send` and what it keeps, with `fetch` replaced. An attempt keeps the recipient it was made with. A 201 stands as `sent` until `dismiss`. A refusal stands as `refused`, with its error, until `dismiss` or the next `send`, which may carry a new key. After a lost answer the same attempt is sent again with the same `Idempotency-Key` and the CSRF token of the first request, although an answer of `GET /v1/me` has given the client a newer token in between. While a transfer of the same person and organization is on its way, unknown or on a receipt, `send` with another key, and with another object that carries the same key, rejects and no request is made; so does a second `send` of an attempt that is on its way, and a `send` after a repeat was answered `CSRF_VALIDATION_FAILED`. Another organization and another person see nothing of it, and each may have one of its own. An answer that arrives after `forgetTransfers()` leaves nothing standing. `dismiss` does nothing to a request that is on its way. While a transfer is `sending` or `unknown`, `unconfirmed()` is true and a cancelable `beforeunload` event dispatched on `window` is prevented; after a 201, after a refusal, after `dismiss`, after `forgetTransfers()` and after `forgetPerson` for another person neither holds, while `forgetPerson` for the person whose transfer stands changes nothing. `useLostTransfer` is false after a `forgetTransfers()` that dropped nothing, a receipt or a refusal; it is true after one that dropped a transfer of unknown outcome, and still true after a second `forgetTransfers()` and after `forgetPerson` for the person who sent that transfer; `dismissLost()` then makes it false. `forgetPerson` for anyone else makes it false at once, and one that drops another person's transfer of unknown outcome leaves it false. `useUnconfirmedElsewhere` is true only for the same person asking from another organization while the outcome is unknown. The three hooks are read through `renderHook` and give the new value after each change. `newAttempt` gives two different keys of the form the contract asks for, and the client's present token.
+4. `the recipient is confirmed before anything can be sent` — with every other field filled in, **Send** carries `aria-disabled` and a click on it sends nothing. **Check recipient** with text that is not a wallet identifier, and with the source wallet's own identifier, shows the field's message and makes no request. With another wallet's identifier it posts `source_wallet_id` and the destination's `wallet_id` to `/v1/recipient-resolutions` with an `Idempotency-Key`; while the test holds the answer the button says "Checking…" and a second click sends nothing. Answered, the form shows "Sending to" and the masked name, and **Send** works. A character typed in the recipient field takes the line away and **Send** is inert again; so does choosing another source wallet. A check answered 422 `TRANSFER_DESTINATION_UNAVAILABLE` shows its message under the field, and one whose answer is lost shows the generic failure; after each, a second check carries another key. The masked name `<b>A***</b>` appears as characters and creates no element.
+5. `sends what the person entered, once` — the request body carries `amount_minor` as a string, names the recipient by the token the check returned and carries no wallet identifier for it, and has the `Idempotency-Key` header; two clicks in one tick, and a click while the request is unanswered, send nothing more.
+6. `keeps one key until the outcome is known` — after a network failure, after a 201 whose body is cut off, after a 503 and after a 404 that is not a problem document, and after an answer of `GET /v1/me` has then given the client a newer token: the fields are read-only, and **Try again** sends the same body, the same `Idempotency-Key` and the CSRF token the first request carried, not the newer one. From there, each in its own case: a 400 without `Idempotency-Replayed` leaves the form as it was, and the next **Try again** sends the same key again; a 422 carrying `Idempotency-Replayed` shows its refusal, the fields can be edited and still hold what was sent, and the next submission has a new key; a 201 shows the receipt; a 403 `CSRF_VALIDATION_FAILED` takes **Try again** away, shows the "can no longer be confirmed" message and leaves **Start a new transfer**. While a repeat is unanswered both buttons carry `aria-disabled` and a click on either sends nothing and opens nothing. A 422 answered to a first request returns to the fields, and the next submission has a new key.
+7. `the warning shows what the API has after the click` — the replaced `fetch` counts the requests to `GET /v1/transfers`; until the click there is none. The transfer's answer is lost. **Start a new transfer** makes exactly one such request, with the reference that was sent, and one for the source wallet, and the test holds both answers. Until they are released the dialog says "Looking for the transfer…", lists nothing, and its **Start a new transfer** carries `aria-disabled`: a click on it changes nothing. Released with one transfer: the dialog lists its amount, recipient and time, and only then does confirming empty the form, and the next submission has a new key. Released with an empty page: the "No transfer with this reference was found" line, and confirming works. In two further cases the list is answered 503, and the wallet is answered 404 while the list answers with an empty page: each time the button stays inert and the dialog says the transfers could not be read. **Go back** changes nothing, and a second **Start a new transfer** makes a second request.
+8. `an unconfirmed transfer outlives the form` — with the outcome unknown, the form is unmounted and rendered again, as a security boundary does: the same read-only fields, the recipient's masked name under its field, and **Try again** sends the same key and the same token. Unmounted while the request is unanswered and rendered again after its 201 arrived: the receipt. The same after its 422 arrived: the fields hold what was sent and the refusal is shown. Rendered for another organization: empty fields, the notice that a transfer of another organization is not confirmed, and a submission there carries a new key and never the first one; rendered for the first organization again: the read-only fields, and no such notice.
+9. `shows each refusal where it belongs` — one case per row of the table above. For the frozen wallet also: with `status` `frozen` in the wallets answer, the notice is shown and **Send** is inert before anything was sent; after a wallets answer with `active`, it sends. For the recipient that can no longer be used also: the "Sending to" line is gone and **Send** is inert; after a new check has answered with another token, **Send** sends that token under a new key.
+10. `offers verification for a large amount and starts the step-up` — the dialog says the transfer must be entered again; **Verify** posts a challenge for `transfer.create_large` (the test leaves that request unanswered, as R5-3 test 10 does, so the document never leaves the page); **Go back** closes the dialog, the fields keep what was typed and nothing stands; a page rendered afresh, as after the return, shows no notice.
+11. `shows the receipt and reads balances and history again` — after a 201, and after a request that failed as well. The receipt names the recipient by the masked name and the wallet identifier, and it is on the screen while those reads are still unanswered.
+12. `renders a hostile description as text` — `<img src=x onerror=alert(1)>` appears as characters and creates no element.
+13. `pages history with Load more`.
+14. `does not send a zero amount or an empty reference` — with a confirmed recipient, each shows its own message and no request is made.
+15. `an unknown outcome is not lost without a word` — with the outcome unknown: **Sign out** opens its question and no logout is sent; **Go back** leaves everything as it was; the question's **Sign out** sends the logout. When the session then ends (`GET /v1/me` refused twice, R5-3), the signed-out page shows the notice about the unconfirmed transfer, and still shows it after another tab has reported the same end; when it ends with nothing in doubt, the page shows none. When `GET /v1/me` then names the same person again, the form shows its notice above empty fields and a click on **Send** sends nothing; after **I have checked** the notice is gone and **Send** sends. When `GET /v1/me` names another person of the same organization, in place of that end or after it, nothing about the transfer is on the page, and the form that person gets is empty, has no notice and sends.
+16. End to end, two journeys added after those of R5-4. Each reads the balances first and asserts the change it caused. The journey first reads the merchant's NGN wallet identifier from the merchant's wallet card (P2-2). The seeded customer enters it, checks the recipient and sees the first character of each word of the seeded merchant's name, then sends `1,000.00` NGN: the customer's balance falls by exactly `NGN 1,000.00` and their history shows it; the merchant, signed in separately, sees it arrive with the description. Then the customer sends `500,000.00` NGN: the form offers verification, the customer completes the step-up, enters the transfer again, checks the recipient again, and the balance falls by exactly `NGN 500,000.00`.
 
 **Accept** `task check:web`; `task e2e`.
 
-**Do not** keep a draft, a key or an attempt in `localStorage`, `sessionStorage` or the URL; keep the key in a component's state; show the mutation's `error` or `data` in the form; give the form a `key` of its own; let **Send** work while the form's notice of an unconfirmed transfer is unanswered; decide in the browser whether a repeat is safe by comparing principals or organizations; send a repeat with the session's present token; answer the dialog's question from a cache or from the wallet's history, which names neither the recipient nor the reference; return the wallet invalidation from `onSettled`; put anything but transfers in `standing.ts`; open the step-up in a pop-up; compute fees or balances in the browser; add a recipient search or an address book.
+**Do not** keep a draft, a key or an attempt in `localStorage`, `sessionStorage` or the URL; keep the key in a component's state; show the mutation's `error` or `data` in the form; give the form a `key` of its own; let **Send** work while the form's notice of an unconfirmed transfer is unanswered; decide in the browser whether a repeat is safe by comparing principals or organizations; send a repeat with the session's present token; answer the dialog's question from a cache or from the wallet's history, which names neither the recipient nor the reference; return the wallet invalidation from `onSettled`; put anything but transfers in `standing.ts`; keep a confirmation or a recipient token in state, in a ref or in the query cache; compare `expires_at` with the browser's clock; check the recipient without being asked, in an effect or while the person types; open the step-up in a pop-up; compute fees or balances in the browser; add a recipient search or an address book.
 
 **Commit** `web: send money and wallet history`
 
 ---
 
+## P3-6 · First measurement
+
+**Goal** One command measures what a transfer costs when the wallets are disjoint, when every transfer goes into one wallet and when every transfer leaves one wallet, and how fast the worker empties a burst. The numbers are written down beside the machine they came from. Nothing that `DECISIONS.md` 3.2 defers is built unless a number here says it is needed (D-09).
+
+**Needs** P3-1, R2-8.
+
+**Read first** `docs/engineering/DECISIONS.md` 1.5 and 3.2; `testing.md` T-5, T-6, T-7; `deploy/local/compose.test.yaml`; the benchmarks that exist (P1-1 test 22, R3-3 test 16, P3-1 test 27); `apitest` (R3-5).
+
+**Why a server of its own** The test PostgreSQL keeps its data in memory and never flushes (`fsync=off`). A commit costs nothing there, and a row lock is held until the commit, so a benchmark on it flatters exactly the case this slice is about: many transfers through one row. `task bench` therefore runs on a second server that flushes every commit to a volume, as a real one does.
+
+**Modify**
+
+- `deploy/local/compose.test.yaml`: one more service and its volume, and the file's first comment becomes "Throwaway services for tests. No variables, and nothing worth keeping."
+
+  ```yaml
+  services:
+    # Flushes every commit, as a real server does. Only task bench starts it.
+    postgres-durable:
+      profiles: [bench]
+      image: <the same image reference as the postgres service above>
+      environment:
+        POSTGRES_PASSWORD: postgres
+      command: ["postgres", "-c", "max_connections=300"]
+      volumes:
+        - bench-data:/var/lib/postgresql
+      ports:
+        - "127.0.0.1:55433:5432"
+      healthcheck:
+        test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+        interval: 1s
+        timeout: 3s
+        retries: 60
+
+  volumes:
+    bench-data:
+  ```
+
+- `Taskfile.yml`: one task, and `down` names the profile so that the new container and its volume go with the rest (`{{.COMPOSE_TEST}} --profile bench down --volumes`).
+
+  ```yaml
+    bench:
+      desc: Benchmarks on a PostgreSQL that flushes every commit. task bench BENCH=CreateTransfer PKG=./cmd/api/internal/server TIME=20s
+      cmds:
+        - '{{.COMPOSE_TEST}} --profile bench up --detach --wait postgres-durable redis'
+        - go test -run '^$' -bench '{{.BENCH | default "."}}' -benchtime {{.TIME | default "10s"}} -count 1 -timeout 30m {{.PKG | default "./..."}}
+      env:
+        ATLAS_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:55433/postgres?sslmode=disable
+        ATLAS_TEST_REQUIRE_SERVICES: '1'
+  ```
+
+- `cmd/api/internal/server/transfers_bench_test.go`: `BenchmarkCreateTransfer` of P3-1 becomes three benchmarks in one, below.
+- `docs/engineering/STATUS.md`: a section **Measured**, below.
+- `docs/engineering/audit/TESTING-AND-CI.md` §5: the task, in the Taskfile and in the notes under it.
+
+**Create** `internal/platform/outbox/outbox_bench_test.go`.
+
+**The transfer benchmark**
+
+```go
+// file: cmd/api/internal/server/transfers_bench_test.go
+
+// senders is how many requests are in flight at once.
+const senders = 64
+
+// BenchmarkCreateTransfer measures one transfer through the handler, from the
+// request to the committed answer, under three shapes of load. The recipient
+// tokens are resolved before the clock starts.
+func BenchmarkCreateTransfer(b *testing.B) {
+	shapes := []struct {
+		name string
+		from func(i int) int // which funded wallet request stream i sends from
+		to   func(i int) int // which other wallet it sends to
+	}{
+		{"disjoint", func(i int) int { return i }, func(i int) int { return i }},
+		{"one-recipient", func(i int) int { return i }, func(int) int { return 0 }},
+		{"one-sender", func(int) int { return 0 }, func(i int) int { return i }},
+	}
+	for _, shape := range shapes {
+		b.Run(shape.name, func(b *testing.B) {
+			streams := arrangeStreams(b, shape.from, shape.to)
+			before := databaseSize(b, streams[0].api)
+
+			var next atomic.Int64
+			took := make([][]time.Duration, senders)
+			var wg sync.WaitGroup
+			b.ResetTimer()
+			for i, s := range streams {
+				wg.Go(func() {
+					for next.Add(1) <= int64(b.N) {
+						start := time.Now()
+						resp := s.client.Post("/v1/transfers", s.body, apitest.Key(uuid.NewV4().String()))
+						took[i] = append(took[i], time.Since(start))
+						if resp.Status != http.StatusCreated {
+							b.Errorf("status = %d, want 201: %s", resp.Status, resp.Body)
+							return
+						}
+					}
+				})
+			}
+			wg.Wait()
+			b.StopTimer()
+
+			all := slices.Concat(took...)
+			slices.Sort(all)
+			b.ReportMetric(float64(len(all))/b.Elapsed().Seconds(), "transfers/s")
+			b.ReportMetric(milliseconds(all[len(all)/2]), "p50-ms")
+			b.ReportMetric(milliseconds(all[len(all)*99/100]), "p99-ms")
+			b.ReportMetric(float64(databaseSize(b, streams[0].api)-before)/float64(len(all)), "db-bytes/op")
+		})
+	}
+}
+
+func milliseconds(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+```
+
+`arrangeStreams` and `databaseSize` are in the same file. `arrangeStreams` starts one `apitest.New(b)`; signs in 64 customers who send and 64 who receive; opens an NGN wallet for each and funds every sending wallet with `1000000000`, as the handler tests of P3-1 arrange theirs; resolves, for each stream, the recipient its shape names; and returns 64 streams, each with the API, the client that sends, and the request body: `amount_minor` `"1"`, a `client_reference` of its own, the token. In `one-sender` every stream holds the first customer's client. `databaseSize` reads `pg_database_size(current_database())` through `api.DB()`.
+
+What the arrangement makes true, and why it matters:
+
+- **One minor unit a transfer.** No limit is reached, however long the benchmark runs: the daily limit is 2,000,000,000 minor units.
+- **The clock does not move.** The harness owns it, so no token expires and no session is refreshed during the run: a session's row is written at most once a minute of that clock (R3-3).
+- **A client is used by many goroutines in `one-sender`.** `apitest.Client` must allow that; if it does not, make it safe in this slice and say so in the pull request.
+- **The harness checks every exchange against the contract.** That costs the same in all three shapes and is part of every number. The numbers compare the shapes; they are not what an API process serves.
+- **In two of the shapes sixty-four requests wait for one row.** `one-recipient` queues on the recipient's balance row and `one-sender` on the sender's. A request that waits longer than the API role's statement timeout, two seconds, is answered 503, and the benchmark reports it as an error. If that happens, the machine's disk commits too slowly for sixty-four at once: write that down as the result for the shape. Do not raise a timeout or lower `senders` to make it pass.
+
+**The outbox benchmark**
+
+`BenchmarkWorkerDrainsABurst`, in package `outbox_test`. Before the clock starts it adds `b.N` messages of one topic as `atlas_api`, a thousand to a transaction. Then it starts a worker as `atlas_worker` with the `Lease`, `MaxAttempts` and `Idle` that `cmd/worker` uses and a handler that counts and returns nil, and stops the clock when the count reaches `b.N`. It reports `messages/s`. The handler does nothing on purpose: this is what the outbox itself can carry, the ceiling under every handler that will ever be written.
+
+**Running it**
+
+`task bench` with no arguments runs every benchmark in the module once, ten seconds each. Before the run, close what else is busy on the machine; run it twice and keep the second run. Record under **Measured** in `STATUS.md`:
+
+- the date, the commit, and the command;
+- the machine: processor, cores, memory, operating system, and how PostgreSQL runs (image tag, in which container runtime, on what kind of disk);
+- one row for each line of output: benchmark, `ns/op`, and every reported metric, exactly as printed.
+
+Then, in the pull request and in the same section of `STATUS.md`, one sentence for each of the four things `DECISIONS.md` 3.2 defers, saying what was measured about it:
+
+| Deferred | What to read |
+|---|---|
+| table partitioning | `db-bytes/op` of `disjoint`: the database's growth for a million transfers, and for a year at the measured rate |
+| a message broker | `messages/s` of the outbox beside `transfers/s` of `disjoint`: whether the worker can carry one message for every transfer |
+| a cache | `p50-ms` of `disjoint`: the whole cost of a request, authentication and authorization from PostgreSQL included (`BenchmarkAuthenticate` has the share of the first) |
+| a feature-flag framework | nothing here measures it; say so |
+
+`one-recipient` and `one-sender` against `disjoint` are the measured price of an exact balance on one row (§3, "A busy wallet is one row"). Write the two ratios down. They are expected to be well above one. That is a finding for P7-2 and not a defect, and nothing is changed here because of it.
+
+If a number seems to call for one of the four, stop: write the number and the reasoning in the pull request and ask the owner. Adding any of them is a line in `DECISIONS.md` first.
+
+**Tests first** There is no new behaviour, so there is no new test. `task check` compiles the two benchmark files, and `go vet` reads them.
+
+**Steps**
+
+1. The compose service and the task. `task bench BENCH=PostTransfer PKG=./internal/ledger` runs P1's benchmark on the new server.
+2. The three shapes. Run each for one second first (`TIME=1s`) and read the output for errors before a full run.
+3. The outbox benchmark.
+4. Two full runs; `STATUS.md`.
+
+**Accept** `task check`; `task test:db`; `task bench` ends with exit code 0 and prints the four metrics for each shape and `messages/s` for the outbox; `task down` leaves no container and no volume of the project `atlas-test`.
+
+**Do not** assert on a number, add a threshold, or run a benchmark in CI: a shared runner measures its neighbours. Do not run the benchmarks on the memory-backed server and write the numbers down. Do not add a load-testing tool, a second process, a metrics dashboard or a profile-guided build; P7-1 drives a running API over the network, and this slice does not. Do not tune PostgreSQL, the pool or the worker to improve a number: the defaults are what is being measured.
+
+**Commit** `test: measure transfers under three shapes of load and an outbox burst`
+
+---
+
 ## 3. Risks, named
 
-- **A sender with an empty wallet can tell a usable destination from an unusable one.** A usable destination answers "insufficient funds"; an unusable one answers "destination unavailable". Identifiers cannot be guessed, the answer reveals nothing beyond usability, and every attempt is audited under the sender's identity. A confirmation step (D-21) would tell the sender the same thing on purpose.
+- **Whoever holds a wallet identifier can ask whose it is, and is told initials.** That is the confirmation ITR-002 asks for, and it is all it tells: the first character of each word of the owner's name, the number of words, the wallet's currency, and that the wallet can receive. Identifiers carry 74 random bits and cannot be guessed. Every question is authorized, is audited under the asker's identity, and leaves a row that names the wallet asked about for seven days after it expired. An owner who wants less shown changes `mask`, and nothing else.
+- **A recipient token is not used up.** For ten minutes it sends any number of transfers from the wallet it was issued for to the wallet it names. Each of them is a request of its own, with its own key, its own limit check and its own audit entry. What stops one click from becoming two transfers is the idempotency key, not the token.
 - **A signed-in person can send requests as fast as the server answers.** Session routes have no rate limit (`http.md` H-12). What a session can move is bounded by the amount limits and what it tries is audited, but nothing slows it down. Limits on the number of transfers and velocity rules arrive in P6 (LIM, RSK). If P7's load test shows that one session can slow the others, the remedy is the limiter the credential routes already use, keyed by principal, in front of `a.command`; `createTransfer` regains its `429` in that change.
 - **The daily total is read on every transfer.** It is one index-only range scan per transfer, proportional to what the wallet sent in 24 hours. P3-1 records the plan at 10,000 rows. If P7 finds a sender for whom this matters, the remedy is an hourly bucket table maintained in the same transaction.
-- **A busy recipient is one row.** Every transfer to a wallet updates that wallet's balance row, so transfers to one wallet run one at a time. That is the cost of a balance that is always exact. P1's benchmark measures it; P7 decides whether a merchant needs sub-accounts.
+- **A busy wallet is one row.** Every transfer into or out of a wallet updates that wallet's balance row, so transfers that share a wallet run one at a time. That is the cost of a balance that is always exact, and for the sender it is also what makes the daily limit hold. Each waits at most 250 ms for whoever holds the row, and two seconds in all; past either it is answered with a 503 the client repeats under the same key. P1's benchmark and P3-6 measure it; P7 decides whether a merchant needs sub-accounts.
 - **An idempotency key is kept for 24 hours** (`idempotency.Retention`, R2-7). The form's "it cannot be sent twice" does not depend on that number or on the page's clock: a repeat is accepted only in the session that sent the transfer, and no session lasts longer than 12 hours (R4-1 has the test that holds the two numbers apart). An API client that repeats a request with the same key more than 24 hours later makes a new transfer.
 - **An unknown outcome does not survive the page, and cannot be repeated after the session has changed.** The attempt is kept in the page's memory, because nothing about it may be stored in the browser (F-2). It survives the page being rendered again and a switch of organization and back. It does not survive the page: a reload, a closed tab, or a step-up started in this tab, which leaves the page as a reload does. The browser asks before each of those, but a person can say yes, and some mobile browsers do not ask at all. The form the person returns to is then empty, with no warning, and whether the transfer went through is read from the organization's transfers and the wallet's history, which are the record. A second tab knows nothing of the first one's transfer and warns of nothing. When the session ends under a page that stays open, the signed-out page says that a transfer was not confirmed, and that sentence is all that is left of it; it stays on that page for whoever sits down next, which is why it names no amount and no recipient. The page keeps one more thing, in memory: whose transfer it was. If that person is signed in again on the same page, the form repeats the sentence and waits for **I have checked** before it sends anything; for anyone else the note is dropped unseen. Once the session has changed under a page that stays open (a new sign-in or a step-up in another tab, a switch of organization in either) the transfer can only be looked up, not repeated: that is the price of letting the API, and not the page, decide which session a repeat belongs to. A warning that outlives the page would need the server to keep each person's unanswered attempts, or to refuse a second transfer with the same `client_reference` for an organization. The reference is a label today (P3-1), and making it unique is a contract decision for the owner; neither is built.
-- **`transfer.Descriptions`, `wallet.Lock` and `wallet.Find` do not authorize.** They exist for other modules' use cases. A handler that called one directly would skip authorization; `http.md` H-3 and review are what prevent that.
+- **`transfer.Descriptions` and `wallet.Find` do not authorize.** They exist for other modules' use cases. A handler that called one directly would skip authorization; `http.md` H-3 and review are what prevent that.

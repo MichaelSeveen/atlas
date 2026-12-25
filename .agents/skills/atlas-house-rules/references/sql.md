@@ -22,7 +22,7 @@ Target: PostgreSQL 18. PostgreSQL is the only authority for money, authorization
 - **S-5 `NOT NULL` unless absence is a state the code handles.** A column that is always one constant is deleted.
 - **S-6 Every foreign key has an index on the referencing columns.** Every `WHERE` and `ORDER BY` in application code is served by an index; a new query on a table expected to pass 10,000 rows ships with its `EXPLAIN (ANALYZE, BUFFERS)` output in the pull request.
 - **S-7 Grants are explicit, per table, per role, in the migration that creates the table.** Default is no access. `atlas_api` and `atlas_worker` never receive `DELETE` or `TRUNCATE` on audit or ledger tables, and never receive any write privilege on ledger tables (see S-16).
-- **S-8 No row-level security, partitioning, materialised views or triggers without an ADR.** The only triggers are the ledger's six immutability guards (ADR 0019); `TestSchemaConventions` lists them by name.
+- **S-8 No row-level security, partitioning, materialised views or triggers without a line in `DECISIONS.md` (4.10).** The only triggers are the ledger's six immutability guards (ADR 0019); `TestSchemaConventions` lists them by name.
 
 ## 2. Migrations
 
@@ -81,17 +81,23 @@ Locking:
 ```sql
 -- One row you will update: the lock an UPDATE would take, so foreign-key
 -- checks from other transactions are not blocked.
-SELECT … FROM atlas_wallet.wallets WHERE wallet_id = $1 FOR NO KEY UPDATE;
+SELECT … FROM atlas_identity.memberships WHERE membership_id = $1 FOR NO KEY UPDATE;
 
 -- Several rows of one table: always in key order, so two transactions that
 -- need the same rows queue instead of deadlocking.
-SELECT … FROM atlas_wallet.wallets WHERE wallet_id = ANY($1) ORDER BY wallet_id FOR NO KEY UPDATE;
+SELECT … FROM atlas_identity.memberships WHERE membership_id = ANY($1) ORDER BY membership_id FOR NO KEY UPDATE;
 
 -- A queue: take what is free, skip what another worker holds.
 SELECT … FROM atlas_platform.outbox WHERE … ORDER BY available_at LIMIT $1 FOR UPDATE SKIP LOCKED;
 ```
 
 Use plain `FOR UPDATE` only when the row will be deleted, or with `SKIP LOCKED` to claim rows from a queue. Never `NOWAIT`: `lock_timeout` on the role bounds every wait, and a lock timeout reaches the client as a retryable 503.
+
+**A row lock needs the `UPDATE` privilege.** PostgreSQL gives `FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE` and `FOR KEY SHARE` only to a role that holds `UPDATE` on at least one column of the table. A role with `SELECT` and `DELETE` alone, or `SELECT` and `INSERT` alone, is refused with `42501` (seen on PostgreSQL 18.4). So before writing a locking clause, read the table's grants for the role that will run it, and never add a grant to make a lock possible. A role that only deletes writes the `DELETE` with no locking clause in its subquery (the purge of P3-0). A row that no role may update is not locked at all: the command is ordered so that what must not interleave comes after a lock it takes anyway. A transfer reads its wallet's daily total after the posting, which holds the balance row (P3-1).
+
+**A queue on a row and a queue on an advisory lock time out differently.** `lock_timeout` applies to each wait for a lock. A row lock is handed over at each commit, and every waiter starts a new wait then: twenty transactions queued on one balance row, each holding it 25 ms, waited up to a second under the API role's 250 ms and none timed out. An advisory lock is one wait from joining the queue to getting the lock: of the same twenty, ten ended in a lock timeout, and four did at 15 ms each (PostgreSQL 18.4). So an advisory lock is for what is rarely contended or is meant to give up, as the idempotency kernel is: a second request with the same key that waits past the limit is told the first is still in progress. It is never the queue that many commands on one resource stand in.
+
+`FOR SHARE` is for a row that few transactions lock at once, such as the invitation a sign-in reads (R4-1). Never use it to hold a row still under a stream of readers. A share lock joins the share locks already on the row without queueing, so the stream starves the writer: on PostgreSQL 18.4 an `UPDATE` waited 1.5 s behind 8 overlapping share locks of 20 ms each, and behind 16 it never got in. What many transactions rely on and one must be able to change is guarded by an advisory lock, shared by those who rely on it and exclusive for the one who changes it, as the authorizer guards a grant (R4-3). The lock manager queues a later shared request behind a waiting exclusive one. Take the lock and read what it guards in two statements: one statement would read with the snapshot it took before it waited.
 
 Conflict without aborting the transaction:
 
@@ -173,6 +179,9 @@ CREATE TABLE atlas_platform.outbox (
     last_error     text,
     processed_at   timestamptz,
     quarantined_at timestamptz,
+    request_id     text,                  -- of the request that added the message; null when there was none
+    correlation_id text,
+    traceparent    text,                  -- that request's W3C trace context
     CONSTRAINT outbox_pkey PRIMARY KEY (message_id),
     CONSTRAINT outbox_attempts_check CHECK (attempts >= 0)
 );
@@ -185,6 +194,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON atlas_platform.outbox TO atlas_worker;
 
 Delivery is at least once and unordered. A handler that needs order reads the current state of the aggregate instead of trusting the message.
 
+The last three columns are what the worker gives back to the handler, so that its log lines and its span join the request that caused the message (`go.md` §11). They are plain nullable text, like the same identifiers of an audit record: they are for searching, and nothing is decided from them.
+
 ### Advisory locks
 
 Advisory locks are local to a database, and their numbers are one space per database. These are taken:
@@ -195,7 +206,7 @@ Advisory locks are local to a database, and their numbers are one space per data
 | `7238002` | `pg.Migrate` | one migration runner per database |
 | `7238003` | the worker's verification loop (P3-4) | one scheduled ledger verification at a time |
 
-A new one takes the next number and a row here. Two callers lock a 64-bit hash in the same space, each until its transaction ends: the idempotency kernel, of the key, and sign-in, of the provider's subject (R4-1). A clash with one of these numbers, or between the two, is as unlikely as any other collision of that hash, and would cost one request a short wait. What must hold across the whole cluster cannot use an advisory lock: `pg.Bootstrap` locks the role catalogue instead.
+A new one takes the next number and a row here. Three callers lock a 64-bit hash in the same space, each until its transaction ends: the idempotency kernel, of the key; sign-in, of the provider's subject (R4-1); and the authorizer, of a grant (R4-3), shared by the transaction the grant allows and exclusive by the one that changes it. A clash with one of these numbers, or between two of the three, is as unlikely as any other collision of that hash, and would cost one request a short wait. What must hold across the whole cluster cannot use an advisory lock: `pg.Bootstrap` locks the role catalogue instead.
 
 ## 6. What a database test must show
 

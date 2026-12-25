@@ -179,7 +179,7 @@ Measured against `.agents/skills/clean-go/SKILL.md`. Rule numbers refer to that 
 | D03 | High | A | Eleven idempotency tables, four techniques (see C05). | migrations 7–15 | R2-7 |
 | D04 | Medium | V | Every migration needs a sidecar `.metadata.json`, an entry in `MANIFEST.sha256`, and an edit to a literal migration count (`'15'`) in four shell files. Commit `2223e94` exists only to repair that count. | `db/migrations/`, `db/tests/*.sh` | R2-2 |
 | D05 | Medium | A | Columns constrained by `CHECK` to a single constant; grants wider than use (S26). | migrations 3–15 | R4-5, R4-6 (the columns), R4-7 (the grants) |
-| D06 | Medium | V | Isolation level is chosen per call site with no written rule: SERIALIZABLE in six places, READ COMMITTED in eleven. There is no ADR for isolation or lock ordering, which the ledger cannot be built without. | isolation census in C02 | R2-1, decision D-08 |
+| D06 | Medium | V | Isolation level is chosen per call site with no written rule: SERIALIZABLE in six places, READ COMMITTED in eleven. There is no written rule for isolation or lock ordering, which the ledger cannot be built without. | isolation census in C02 | R2-1, decision D-08 |
 | D07 | Low | V | Migrations are applied by a shell script that pipes files to `psql`; the Go `dbctl` binary does not migrate. Tests therefore cannot create a schema without a shell and a container. | `db/tools/apply-migrations.sh`, `cmd/dbctl/main.go` | R2-2 |
 
 ---

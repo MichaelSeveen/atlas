@@ -43,7 +43,7 @@ No repository interfaces, mocks of the database, `application`/`persistence`/`do
 
 No microservices, message broker, event sourcing, CQRS, ORM, query builder, cache in front of a balance, or background goroutine per request.
 
-If a task seems to need one of these, the task is being read wrong, or it needs an ADR first.
+If a task seems to need one of these, the task is being read wrong, or it needs a line in `docs/engineering/DECISIONS.md` first, which only the owner writes.
 
 ## Commands
 

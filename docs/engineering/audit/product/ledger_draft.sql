@@ -1,10 +1,13 @@
 -- ledger_draft.sql
 --
--- DESIGNED, NOT EXECUTED. No PostgreSQL server was available when this was
--- written. Package P1 starts by running Part A on PostgreSQL 18 and fixing
--- whatever the server rejects without changing the design; slice P4-1 does
--- the same for Part B, with payouts, the first flow that holds money. Every
--- statement is covered by a named test in its package before anything relies on it.
+-- EXECUTED, unchanged, on PostgreSQL 18.4 (2026-12-25): each part applied as
+-- atlas_migration in one transaction, in a database prepared as
+-- db/database.sql prepares one, and then called as atlas_api, atlas_worker
+-- and the owner role. P1-ledger.md section 5 says what was checked. Nothing
+-- here is a migration yet: package P1 turns Part A into migration files, and
+-- slice P4-1 does the same for Part B, with payouts, the first flow that
+-- holds money. Every statement is covered by a named test in its package
+-- before anything relies on it.
 --
 -- Part A becomes three migration files, one per slice of P1:
 --

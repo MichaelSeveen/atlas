@@ -1,19 +1,19 @@
 # Frontend house rules
 
-Target: React 19, TypeScript 5.9 strict, Bun as package manager, bundler, test runner and server. Base style: `.agents/skills/clean-typescript/SKILL.md` and `.agents/skills/vercel-react-best-practices/SKILL.md`. Where this file is more specific, this file wins.
+Target: React 19, TypeScript 7 strict, Bun as package manager, bundler, test runner and server. Base style: `.agents/skills/clean-typescript/SKILL.md` and `.agents/skills/vercel-react-best-practices/SKILL.md`. Where this file is more specific, this file wins.
 
 The browser is an untrusted client. It renders what the API returns and asks the API to do things. It enforces nothing: every permission check in the UI is presentation, and the server decides.
 
 ## 1. Rules
 
-- **F-1 Function components and hooks.** Two classes are allowed in the whole app: `ApiError extends Error` in `src/api/error.ts`, and `ErrorBoundary` in `src/app/error-boundary.tsx` (React has no hook for catching render errors). Nothing else may be a class; `src/structure.test.ts` fails if another file declares one.
+- **F-1 Function components and hooks, and no `class` anywhere** (`DECISIONS.md` 7.1). `src/structure.test.ts` fails if a file under `src/` declares one. The two things a class is usually reached for are done without it. An error from the API is a plain `Error` that `apiError` gives its members and `isApiError` recognises (§3): never `instanceof`. A failure while rendering is caught at the root (`src/app/root.tsx`), because React offers an error boundary only as a class. So no part of the screen can fail alone: a component draws its own error state for what it can foresee (F-9), and what it cannot foresee takes the page down to the failure page.
 - **F-2 No secrets or tokens in the browser.** Authentication is the `__Host-` session cookie, which JavaScript cannot read. Nothing sensitive goes into `localStorage`, `sessionStorage`, the URL or a log.
 - **F-3 Types come from the contract.** `src/generated/openapi.ts` is produced by `task contracts` and never edited. Hand-written types that restate a schema are deleted in favour of `components["schemas"]["Wallet"]`.
 - **F-4 One API client** (`src/api/client.ts`). Components never call `fetch`. The client sends credentials, the CSRF token on unsafe methods and the `Idempotency-Key` it is given, and turns any non-2xx response into an `ApiError` carrying the problem document's `code`, `status`, `request_id`, `retryable` and field errors, and `recorded`: whether the API stored this answer under the request's idempotency key (the response carried `Idempotency-Replayed`). A request that gets no answer, gets none within 30 seconds, or gets one whose body cannot be read, is an `ApiError` too: status 0, code `RESPONSE_LOST`, retryable. `retryable` therefore means one thing everywhere: send the same request again, with the same idempotency key. Every operation whose contract takes an `Idempotency-Key` is given one.
-- **F-5 Server state lives in TanStack Query.** No `useEffect` that fetches. A query key is built by one function per resource (`walletKeys.detail(id)`), and all of them are in `src/api/keys.ts`. A mutation generates its idempotency key once, when the user submits, and reuses it on retry. Who is signed in is one query, read and acted on in `src/app/principal.ts`: nothing else calls `GET /v1/me`, and nothing but the error boundary empties the whole cache, because `queryClient.clear()` would take that query from under the shell that has it mounted.
+- **F-5 Server state lives in TanStack Query.** No `useEffect` that fetches. A query key is built by one function per resource (`walletKeys.detail(id)`), and all of them are in `src/api/keys.ts`. A mutation generates its idempotency key once, when the user submits, and reuses it on retry. Who is signed in is one query, read and acted on in `src/app/principal.ts`: nothing else calls `GET /v1/me`, and nothing but the root's failure handler (`src/app/root.tsx`) empties the whole cache, because `queryClient.clear()` would take that query from under the shell that has it mounted.
 - **F-6 Client state is local.** `useState` beside the component that owns it; the URL for anything a reload should keep. No global store. Two exceptions are named, both in memory only. `src/app/principal.ts` remembers whom the API last named as signed in, because that must outlive the cache a security boundary empties. `src/features/transfers/standing.ts` (P3-5) keeps the transfers a page has sent and not yet shown the end of, because they must outlive the form that sent them.
 - **F-7 Money is never a `number`.** Amounts are the API's decimal strings of minor units. `src/money.ts` (§3) turns one into a `Minor`, a branded `bigint`, so the compiler refuses to mix it with a `number`; `formatMoney(amount, currency)` shows it and `parseAmount(text, currency)` reads what a person typed. Under `src/features` and `src/routes` the linter refuses `Number`, `parseFloat` and `parseInt`.
-- **F-8 Branch on `code`, never on message text or status alone.** Unknown codes fall through to a generic message that shows the `request_id`.
+- **F-8 Branch on `code`, never on message text or status alone.** Unknown codes fall through to a generic message that shows the `request_id`. The same holds for every enumeration a response carries, because the API may add a value to one (`http.md` H-15): a status, a role or an action type the screen does not know is shown as the API sent it, and a `switch` over one has a `default`.
 - **F-9 Every async surface has four states** — loading, empty, error, ready — and each is rendered deliberately. While a mutation is pending its button says so, carries `aria-disabled="true"`, and its handler returns without sending. It does not get the `disabled` attribute: a button that is disabled while it holds the focus loses it, and a dialog that the answer opens then has nothing to give the focus back to. `disabled` is for a control that this screen never offers. The server's idempotency is what prevents a double effect.
 - **F-10 Semantics before styling.** Buttons are `<button>`, navigation is `<a>`, dialogs are the native `<dialog>` opened with `showModal()`, every input has a `<label>`. A control that cannot be reached and operated by keyboard is a bug.
 - **F-11 One route, one folder; one feature, one folder.** `src/routes/<route>/page.tsx` is the page a path shows. `src/features/<feature>/` holds one feature's components, its `queries.ts` and its tests, and is used by every page that shows the feature. `src/ui/` holds presentational pieces that know nothing about the API, and gains one only when a second feature needs it. File names are lower-case with hyphens (`wallet-list.tsx` exports `WalletList`); a test sits beside its file (`wallet-list.test.tsx`). A component file past about 200 lines is split.
@@ -26,9 +26,9 @@ The browser is an untrusted client. It renders what the API returns and asks the
 apps/web/
   public/               index.html (the build's entry), styles.css
   src/
-    main.tsx            entry: reads the configuration, then QueryClientProvider, ErrorBoundary, route table
+    main.tsx            entry: reads the configuration, makes the query client, mounts the app (app/root.tsx)
     server.ts           the static server: serves dist/ and /runtime-config.json
-    app/                shell, error boundary, route table, principal (who is signed in), security boundary
+    app/                root (mount, and what a render failure does), failure page, shell, route table, principal (who is signed in), security boundary
     api/                client.ts, error.ts, operations.ts, keys.ts, query.ts
     generated/          openapi.ts (generated)
     routes/<route>/     page.tsx
@@ -48,25 +48,46 @@ apps/web/
 /** One member or parameter the server refused, as the problem document names it. */
 export type FieldError = { pointer?: string; parameter?: string; reason: string };
 
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    readonly requestId: string,
-    readonly retryable: boolean,
-    readonly fields: readonly FieldError[] = [],
-    /** The API stored this answer under the request's Idempotency-Key: a repeat of the request gets it again. */
-    readonly recorded = false,
-  ) {
-    super(code);
-    this.name = "ApiError";
-  }
+/**
+ * A request the API refused, or one whose answer never came. It is a plain
+ * Error with these members, not a class of its own (F-1): recognise one with
+ * isApiError, never with instanceof.
+ */
+export type ApiError = Error & {
+  readonly name: "ApiError";
+  readonly status: number;
+  readonly code: string;
+  readonly requestId: string;
+  readonly retryable: boolean;
+  readonly fields: readonly FieldError[];
+  /** The API stored this answer under the request's Idempotency-Key: a repeat of the request gets it again. */
+  readonly recorded: boolean;
+};
+
+/** Makes the error for one refused or unanswered request. Its message is the code. */
+export function apiError(
+  status: number,
+  code: string,
+  requestId: string,
+  retryable: boolean,
+  fields: readonly FieldError[] = [],
+  recorded = false,
+): ApiError {
+  const members = { name: "ApiError" as const, status, code, requestId, retryable, fields, recorded };
+  return Object.assign(new Error(code), members);
+}
+
+/** Reports whether value is an error that apiError made. */
+export function isApiError(value: unknown): value is ApiError {
+  return value instanceof Error && value.name === "ApiError";
 }
 ```
 
+`instanceof Error` is the one `instanceof` in this file and it asks about the platform's own type. Nothing else gives an error the name `ApiError`, which is how the platform itself tells its errors apart (`AbortError`, `TimeoutError`).
+
 ```ts
 // src/api/client.ts
-import { ApiError, type FieldError } from "./error";
+import { apiError, type FieldError } from "./error";
 
 type Options = {
   signal?: AbortSignal;
@@ -118,7 +139,7 @@ export function loginURL(population: "customer" | "merchant" | "workforce", retu
 export async function api<T>(method: string, path: string, options: Options = {}): Promise<T> {
   const read = method === "GET" || method === "HEAD";
   const token = options.csrfToken ?? csrfToken;
-  if (!read && token === "") throw new ApiError(0, "CSRF_TOKEN_UNAVAILABLE", "", false);
+  if (!read && token === "") throw apiError(0, "CSRF_TOKEN_UNAVAILABLE", "", false);
 
   const headers = new Headers({ Accept: "application/json" });
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
@@ -152,13 +173,13 @@ export async function api<T>(method: string, path: string, options: Options = {}
     // Nothing came back, or what came back could not be read. Either way the
     // request may have been carried out. Repeating it with the same
     // Idempotency-Key is safe, which is why this is retryable.
-    throw new ApiError(0, "RESPONSE_LOST", "", true);
+    throw apiError(0, "RESPONSE_LOST", "", true);
   }
 
   if (response.ok) return body as T;
   const problem = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
   const code = typeof problem.code === "string" ? problem.code : undefined;
-  throw new ApiError(
+  throw apiError(
     response.status,
     code ?? "UNKNOWN",
     typeof problem.request_id === "string" ? problem.request_id : "",
@@ -244,7 +265,7 @@ export function formatMoney(amount: Minor, currency: string): string {
   const exponent = exponentOf(currency);
   const digits = (amount < 0n ? -amount : amount).toString().padStart(exponent + 1, "0");
   const whole = digits.slice(0, digits.length - exponent).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const fraction = exponent === 0 ? "" : "." + digits.slice(-exponent);
+  const fraction = exponent === 0 ? "" : `.${digits.slice(-exponent)}`;
   return `${amount < 0n ? "-" : ""}${currency} ${whole}${fraction}`;
 }
 

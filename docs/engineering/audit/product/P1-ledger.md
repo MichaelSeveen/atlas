@@ -4,7 +4,7 @@ The ledger is the product. Everything before it exists so that this package can 
 
 P1 delivers accounts, balanced immutable journals, balances that cannot overdraw, reversal, and a verifier that recomputes every balance from the postings. It ships no HTTP operation and no screen: its callers arrive in [P2](P2-wallets.md) and [P3](P3-transfers.md).
 
-The SQL is in [ledger_draft.sql](ledger_draft.sql), Part A. **It was designed without a PostgreSQL server and has not been executed.** Section 5 lists what to confirm on a real server before writing anything else. Where the server disagrees with the draft, keep the behaviour described here, change the SQL, and say so in the pull request.
+The SQL is in [ledger_draft.sql](ledger_draft.sql), Part A. **It has been run, unchanged, on PostgreSQL 18.4, and the Go of section 3 has been run against it.** Section 5 says what that showed, and names the two checks that are still P1's to make. Copy the SQL; do not redesign it. If a server ever disagrees with the draft, keep the behaviour described here, change the SQL, and say so in the pull request.
 
 **Needs** D-02 (ledger first), D-05 (invariants in the database), D-14 (account shape); R1 complete; R2-1 `pg`, R2-2 runner and `pgtest`, R2-3 identifiers, R2-4 configuration, R2-5 `logx` and telemetry, R2-9 money. It does not need R3, R4 or R5 and can run beside them.
 
@@ -411,7 +411,6 @@ P1-1, P1-2 and P1-3 below, in that order.
 
 | File | Content |
 |---|---|
-| `docs/atlas-prd/06-governance/adrs/0019-ledger-invariants-in-the-database.md` | D-05. Context: today nothing stops a module, a bug or an operator from writing a balance. Decision: §2 of this file in prose: owner role, definer functions, outcomes as rows, leg and role registries, immutability triggers, constraints as backstops, one lock order. Rejected: enforcement in Go only (any module's bug bypasses it); `SERIALIZABLE` instead of ordered locks (retries under exactly the contention that matters); deferred constraint triggers that check balance at commit (hidden, slower, harder to test); a separate ledger service (ADR 0001). Consequences: PL/pgSQL exists only here; a function change is a new migration using `CREATE OR REPLACE`; hot platform accounts serialise on one row and P7 measures it. Under 80 lines. |
 | `db/migrations/NNNN_ledger.sql` | Part A of the draft, without the `'reversal'` row, `reverse_journal`, the two verification tables and `verify`. `NNNN` is the next free number on `main` when the pull request opens. |
 | `internal/ledger/ledger.go`, `account.go`, `post.go`, `template.go` | §3 |
 | `internal/ledger/*_test.go` | the tests below |
@@ -452,7 +451,7 @@ P1-1, P1-2 and P1-3 below, in that order.
 
 **Steps**
 
-1. Start the test database. Work through §5 before writing Go.
+1. Start the test database. Read §5: it says what is already known of the draft on a real server, and which two checks are this package's.
 2. Write tests 1–3 and the `db_test.go` changes; add the roles and the migration; make them pass.
 3. Write tests 4–21 in order, adding Go only as each one demands it.
 4. Run every concurrency test twenty times: `task test:db:repeat PKG=./internal/ledger RUN='Concurrently|Overdraw'`. A plain `go test -count=20` skips every database test and reports success.
@@ -592,27 +591,35 @@ func Verify(ctx context.Context, tx pgx.Tx, at time.Time) (Report, error)
 
 ---
 
-## 5. Confirm on a real server first
+## 5. What a real server has shown
 
-The draft relies on these. Check each on PostgreSQL 18 with a scratch database before writing Go, and record the result in the P1-1 pull request.
+On 2026-12-25 both parts of the draft were applied, unchanged, to PostgreSQL 18.4: as `atlas_migration`, in one transaction each, in a database with the roles of `db/roles.sql` and the settings of `db/database.sql`. The functions were then called from `psql` as `atlas_api`, `atlas_worker` and the owner role, and the Go of section 3 was run against the same database with pgx 5.14.0 on Go 1.27.5. Every assumption the draft relies on held:
 
-| # | Assumption | How to check |
+| # | Assumption | What the server did |
 |---|---|---|
-| 1 | `atlas_migration`, a member of the owner role with `INHERIT FALSE, SET TRUE`, can run `CREATE SCHEMA … AUTHORIZATION atlas_ledger_owner` and `SET LOCAL ROLE atlas_ledger_owner` | apply the migration through the runner |
-| 2 | after `RESET ROLE` the runner can still record the file in `atlas_platform.schema_migrations` | same |
-| 3 | `GET DIAGNOSTICS … ROW_COUNT` after `PERFORM … FOR NO KEY UPDATE` is the number of rows locked | test 16, unknown account |
-| 4 | the `RETURNING` of the balance update carries the new sequence and balance into the posting insert | test 6 |
-| 5 | inside a `SECURITY DEFINER` function `session_user` is the login role | test 15 |
-| 6 | `ON CONFLICT ON CONSTRAINT` works on a `NULLS NOT DISTINCT` constraint | test 4 and `Open` |
-| 7 | pgx sends `[]id.ID[K]` as `uuid[]`, `money.Currency` as `text`, and scans a NULL `uuid` into a zero `id.ID` | tests 5, 9 |
-| 8 | the role's `lock_timeout` ends a wait for a balance row with `55P03`, which `pg.IsLockTimeout` recognises | hold a row in one session, post from another |
-| 9 | a refusal outcome leaves the transaction usable | test 9 |
-| 10 | a role that is a member of the owner with `SET TRUE` can call `atlas_ledger.verify` after `SET ROLE atlas_ledger_owner` (the drill does; it restores a physical base backup and replays the log, so owners, grants and function settings come back as they were) | `task db:drill` after P1-3 |
-| 11 | `pg_has_role(session_user, 'atlas_ledger_owner', 'SET')` is true for `atlas_migration`, also while it runs under `SET LOCAL ROLE`, and false for `atlas_api` and `atlas_worker` | the migration opens the two platform accounts; test 1 |
-| 12 | `_same_journal`, a `LANGUAGE sql` function with a `SET search_path` clause, is accepted with its body checked, runs as the ledger owner when `_post` calls it, and cannot be called by an application role | tests 1 and 8 |
-| 13 | `TRUNCATE … CASCADE` runs the truncate trigger of the table it names before those of the tables it adds, so the refusal names `journals`; and without `CASCADE` the foreign-key check comes before any trigger (`0A000`) | test 3 |
+| 1 | `atlas_migration`, a member of the owner role with `INHERIT FALSE, SET TRUE`, can run `CREATE SCHEMA … AUTHORIZATION atlas_ledger_owner` and `SET LOCAL ROLE atlas_ledger_owner` | Part A applied. Its 9 tables, 17 indexes and 8 functions belong to `atlas_ledger_owner`, and `atlas_migration` itself can read none of them (`42501`) |
+| 2 | after `RESET ROLE` the same transaction can still record the file in `atlas_platform.schema_migrations` | it can. **P1's to make:** the same through the runner |
+| 3 | `GET DIAGNOSTICS … ROW_COUNT` after `PERFORM … FOR NO KEY UPDATE` is the number of rows locked | a journal that names an account which does not exist is refused with `AL002` |
+| 4 | the `RETURNING` of the balance update carries the new sequence and balance into the posting insert | every posting carries its account's next `account_seq` and the balance after it |
+| 5 | inside a `SECURITY DEFINER` function `session_user` is the login role | `atlas_worker` posts a deposit; `atlas_api` is refused with `42501` |
+| 6 | `ON CONFLICT ON CONSTRAINT` works on a `NULLS NOT DISTINCT` constraint | a second `open_account` answers `exists` with the first identifier, for a wallet account and for a platform account, whose owner is `NULL` |
+| 7 | pgx sends `[]id.ID[K]` as `uuid[]`, `money.Currency` as `text`, and scans a NULL `uuid` into a zero `id.ID` | `Open`, `OpenWalletAccount`, `PostDeposit`, `PostTransfer`, `Balances` and `Entries` ran as written, and a refusal's NULL journal identifier scanned as the zero value. This needs pgx's default execution mode (`go.md` §8) |
+| 8 | the role's `lock_timeout` ends a wait for a balance row with `55P03`, which `pg.IsLockTimeout` recognises | the wait ended after about 260 ms with `55P03`, and `pg.IsLockTimeout` was true of the error `PostTransfer` returned |
+| 9 | a refusal outcome leaves the transaction usable | after `insufficient_funds` the same transaction ran its next statement and committed |
+| 10 | a role that is a member of the owner with `SET TRUE` can call `atlas_ledger.verify` after `SET ROLE atlas_ledger_owner` | it can. **P1's to make:** the same in a restored cluster, by `task db:drill` after P1-3. The drill restores a physical base backup and replays the log, so owners, grants and function settings come back as they were |
+| 11 | `pg_has_role(session_user, 'atlas_ledger_owner', 'SET')` is true for `atlas_migration`, also while it runs under `SET LOCAL ROLE`, and false for `atlas_api` and `atlas_worker` | true, true, false, false; false for `atlas_reporting_read` as well |
+| 12 | `_same_journal`, a `LANGUAGE sql` function with a `SET search_path` clause, is accepted with its body checked, runs as the ledger owner when `_post` calls it, and cannot be called by an application role | accepted. A repeated journal answers `duplicate` whatever the order of its lines, and `AL007` when an amount or a side differs. A direct call as `atlas_api` is refused with `42501`, and so is one of `_post` |
+| 13 | `TRUNCATE … CASCADE` runs the truncate trigger of the table it names before those of the tables it adds, so the refusal names `journals`; and without `CASCADE` the foreign-key check comes before any trigger (`0A000`) | both, as written |
 
-If an assumption is false, the design does not change: find the equivalent that gives the same behaviour, and write down what replaced it.
+What else was run, so that nobody runs it again to find out:
+
+- **Every refusal in the draft, with the SQLSTATE the draft gives it.** `AL001`: a journal of one line, one effective after now, an owned account without an owner, a reversal through `post_journal`, a reversal of a reversal. `AL002`: an unknown account code, journal type, account, journal, hold and verification run. `AL003`: a platform leg on a transfer. `AL004`. `AL005`: `UPDATE`, `DELETE` and `TRUNCATE` on postings and journals, `DELETE` and a change of currency or owner on accounts, each tried as the owner role itself. `AL006`. `AL007`: a journal, a hold and a capture.
+- **The constraints hold without the functions.** As the owner role, an `UPDATE` of `balances` that would overdraw fails `balances_available_check`, and one that leaves the balance different from its two totals fails `balances_balance_minor_check`.
+- **Verification finds what it should.** A balance row altered by the owner role gave one `credit_total` variance and froze the account. A transfer that touched the frozen account answered `account_not_active`, and a reversal still posted to it. A history whose running balance no longer followed from its postings gave a `running_balance` variance.
+- **Concurrency.** Sixteen connections as `atlas_api` posted random transfers among eight wallets for fifteen seconds: 9,047 journals, no deadlock, no lock timeout, no error. Afterwards the wallets' balances summed to exactly what the settlement account held, and `verify` took 100 ms over 18,128 postings. The server kept its data in memory and never flushed, so the rate, 603 a second, measures nothing; P3-6 measures.
+- **Part B, the holds.** Place, the same again (`duplicate`), the same reference with another amount (`AL007`); a hold, and a transfer, of one more than is available (`insufficient_funds`); a capture in two parts, with the balance and the held amount right after each; a repeated capture (`duplicate`), its identifier used with another amount (`AL007`), more than is left of the hold, and a journal that does not take the captured amount from the held account (both `AL001`); a captured hold asked for again (`hold_not_active`); release and expiry (`not_due`, `resolved`, `already_resolved`); another flow's purpose (`AL001`); and `verify_holds` as the worker (no variance) and as the API (`42501`).
+
+What is left for P1 needs what P1 builds: the two checks marked above, the race detector, and every numbered test of the three slices. If a server ever disagrees with the draft, the design does not change: find the equivalent that gives the same behaviour, and write down what replaced it.
 
 ---
 

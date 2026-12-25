@@ -44,7 +44,7 @@ db/migrations/      NNNN_<name>.sql
 - **G-15 A read takes `pg.DB`** (satisfied by the pool and by a transaction) instead of `pgx.Tx`.
 - **G-16 The edge owns the transaction.** HTTP handlers and worker job handlers call `pg.InTx`; nothing else does. A workflow that needs external I/O between steps is a method that calls `pg.InTx` once per step and never holds a transaction across the I/O.
 - **G-17 Authorize inside the use case,** as its first decision after loading the resource. Handlers authenticate; use cases authorize. A caller that is not a person passes an explicit system `Actor`. When the resource is not there, return `Authorizer.Missing` and never an error of the module's own: it refuses exactly as `Require` refuses another tenant's resource, so the caller cannot tell absence from what they may not see (`http.md` H-8).
-- **G-18 Order inside a use case:** lock and load → authorize → check preconditions → change → audit → outbox → return. A precondition that fails after `Require` allowed the action is returned through the decision, `allowed.Refuse(ErrNotActive)`: the error still matches the sentinel, and the audit entry of the refusal names the decision and the target.
+- **G-18 Order inside a use case:** lock and load → authorize → check preconditions → change → audit → outbox → return. One kind of check comes after the change: one that is true only under a lock the change takes. It is returned the same way, and the rollback takes the change with it (the daily limit of a transfer, P3-1). A precondition that fails after `Require` allowed the action is returned through the decision, `allowed.Refuse(ErrNotActive)`: the error still matches the sentinel, and the audit entry of the refusal names the decision and the target.
 - **G-19 No constructor that only repeats a struct literal.** `New` exists when it validates or builds something, or when it sets unexported fields for a caller in another package.
 - **G-20 A function that fits on one screen.** Past about 60 lines, look for a missing name, not a place to cut.
 
@@ -60,8 +60,8 @@ db/migrations/      NNNN_<name>.sql
 
 ## 5. Concurrency and transactions
 
-- **G-28 READ COMMITTED with explicit row locks.** `pg.InSerializableTx` needs an ADR naming the invariant that locks cannot express.
-- **G-29 Global lock order:** idempotency key → aggregate rows in ascending ID (`ORDER BY id FOR NO KEY UPDATE`) → one ledger call. A transaction makes at most one ledger write call unless its accounts are passed in ascending ID order.
+- **G-28 READ COMMITTED with explicit row locks.** `pg.InSerializableTx` needs a decision in `docs/engineering/DECISIONS.md` first, naming the invariant that locks cannot express.
+- **G-29 Global lock order:** idempotency key → aggregate rows in ascending ID (`ORDER BY id FOR NO KEY UPDATE`) → the actor's grant, which `Require` locks when it runs in a transaction (shared and advisory: it waits only for a change of that grant, R4-3) → one ledger call. A transaction makes at most one ledger write call unless its accounts are passed in ascending ID order.
 - **G-30 Nothing but SQL inside `pg.InTx`.** No HTTP call, no Redis call, no sleep, no channel send. The function may run more than once.
 - **G-31 No goroutine per request.** Work that must outlive the request is an outbox message. Process-level goroutines are started in `main` and stopped by context.
 - **G-32 Ambiguous commit is unknown, not failed.** `pg.ErrCommitUnknown` is returned to the client as a retryable 503; the idempotency key resolves it on retry.
@@ -73,6 +73,7 @@ db/migrations/      NNNN_<name>.sql
 - **G-35 PostgreSQL errors are logged as SQLSTATE and constraint name,** never the message (it can contain values).
 - **G-36 Metric labels are bounded:** route pattern, outcome code, template name. Never an ID, never a raw path.
 - **G-37 Configuration is read once,** in `cmd/<process>/config.go`, into a struct that is passed down. `os.Getenv` appears nowhere else. Every setting is required unless the struct documents a default; a missing setting stops start-up with a message naming the variable.
+- **G-42 JSON is `encoding/json/v2`,** with `encoding/json/jsontext` where raw values are needed. New code never imports `encoding/json`; the linter refuses it. Version 2 refuses a duplicate name, invalid UTF-8 and a name in the wrong case by itself, and with `json.RejectUnknownMembers(true)` an unknown member. It needs no build flag on the Go this module names. Old code keeps the old package until the work package that rewrites it.
 
 ## 7. Naming and comments
 
@@ -129,8 +130,8 @@ func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) err
 	return retry(ctx, pool, pgx.TxOptions{}, fn)
 }
 
-// InSerializableTx is InTx at SERIALIZABLE isolation. Use it only where an
-// ADR names the invariant that row locks cannot express.
+// InSerializableTx is InTx at SERIALIZABLE isolation. Use it only where a
+// line in DECISIONS.md names the invariant that row locks cannot express.
 func InSerializableTx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
 	return retry(ctx, pool, pgx.TxOptions{IsoLevel: pgx.Serializable}, fn)
 }
@@ -271,6 +272,12 @@ type Config struct {
 
 // Open connects and verifies the connection. Call it from main and Close the
 // pool after the HTTP server and workers have stopped.
+//
+// The pool keeps pgx's default execution mode, in which the server names the
+// type of every parameter. Typed identifiers depend on it: told the type, pgx
+// writes one as a uuid; under QueryExecModeExec or the simple protocol it is
+// not told, sends the identifier's text form, and a uuid column refuses it
+// with 22P02. So no URL sets default_query_exec_mode.
 func Open(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 	pc, err := pgxpool.ParseConfig(cfg.URL)
 	if err != nil {
@@ -555,7 +562,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 
+	"github.com/MichaelSeveen/atlas/internal/platform/logx"
 	"github.com/MichaelSeveen/atlas/internal/platform/pg"
 )
 
@@ -565,14 +577,24 @@ type Message struct {
 	Topic    string // names the handler, for example "transfer.completed"
 	Payload  []byte // JSON
 	Attempts int
+
+	scope       logx.Scope // of the request that added it; zero when there was none
+	traceparent string     // that request's W3C trace context; empty when it had none
 }
 
-// Add enqueues m in the caller's transaction. id is a fresh identifier of any kind.
+// Add enqueues a message in the caller's transaction. id is a fresh identifier
+// of any kind. The message keeps the request scope and the trace found in ctx,
+// so that its handler's log lines and span belong to the request that caused
+// them.
 func Add(ctx context.Context, tx pgx.Tx, id [16]byte, topic string, payload []byte, now time.Time) error {
+	scope, _ := logx.ScopeFrom(ctx)
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
 	_, err := tx.Exec(ctx, `
-		INSERT INTO atlas_platform.outbox (message_id, topic, payload, created_at, available_at)
-		VALUES ($1, $2, $3, $4, $4)`,
-		id, topic, payload, now,
+		INSERT INTO atlas_platform.outbox
+			(message_id, topic, payload, created_at, available_at, request_id, correlation_id, traceparent)
+		VALUES ($1, $2, $3, $4, $4, NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''))`,
+		id, topic, payload, now, scope.RequestID, scope.CorrelationID, carrier.Get("traceparent"),
 	)
 	if err != nil {
 		return fmt.Errorf("add outbox message %s: %w", topic, err)
@@ -594,6 +616,7 @@ type Worker struct {
 	Pool        *pgxpool.Pool
 	Handlers    map[string]Handler
 	Log         *slog.Logger
+	Tracer      trace.Tracer // one span for each message handled
 	Now         func() time.Time
 	Lease       time.Duration // how long a claimed message stays invisible; its handler gets nine tenths of it
 	MaxAttempts int           // after this many failures a message is quarantined
@@ -674,7 +697,8 @@ func (w *Worker) claim(ctx context.Context) ([]Message, error) {
 		SET available_at = $2, attempts = o.attempts + 1
 		FROM due
 		WHERE o.message_id = due.message_id
-		RETURNING o.message_id, o.topic, o.payload, o.attempts`,
+		RETURNING o.message_id, o.topic, o.payload, o.attempts,
+			COALESCE(o.request_id, ''), COALESCE(o.correlation_id, ''), COALESCE(o.traceparent, '')`,
 		now, now.Add(w.Lease), batch,
 	)
 	if err != nil {
@@ -682,15 +706,30 @@ func (w *Worker) claim(ctx context.Context) ([]Message, error) {
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Message, error) {
 		var m Message
-		err := row.Scan(&m.ID, &m.Topic, &m.Payload, &m.Attempts)
+		err := row.Scan(&m.ID, &m.Topic, &m.Payload, &m.Attempts,
+			&m.scope.RequestID, &m.scope.CorrelationID, &m.traceparent)
 		return m, err
 	})
 }
 
+// handle runs one message's handler in a span of its own, under the scope and
+// the trace of the request that added the message. A message added outside a
+// request has neither: its lines carry no request, and its span starts a trace.
 func (w *Worker) handle(ctx context.Context, m Message) {
+	if m.scope != (logx.Scope{}) {
+		ctx = logx.WithScope(ctx, m.scope)
+	}
+	ctx = propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{"traceparent": m.traceparent})
+	ctx, span := w.Tracer.Start(ctx, "process "+m.Topic,
+		trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithAttributes(attribute.Int("outbox.attempt", m.Attempts)))
+	defer span.End()
+
 	h, ok := w.Handlers[m.Topic]
 	if !ok {
-		w.settle(ctx, m, fmt.Errorf("no handler for topic %q", m.Topic), true)
+		err := fmt.Errorf("no handler for topic %q", m.Topic)
+		span.SetStatus(codes.Error, err.Error())
+		w.settle(ctx, m, err, true)
 		return
 	}
 	// The handler must be done, and its outcome recorded, before the lease
@@ -700,6 +739,9 @@ func (w *Worker) handle(ctx context.Context, m Message) {
 	leased, cancel := context.WithTimeout(ctx, w.Lease*9/10)
 	err := w.invoke(leased, h, m)
 	cancel()
+	if err != nil {
+		span.SetStatus(codes.Error, pg.Redact(err))
+	}
 	w.settle(ctx, m, err, m.Attempts >= w.MaxAttempts)
 }
 
@@ -759,7 +801,9 @@ func backoff(attempts int) time.Duration {
 }
 ```
 
-Handler errors written to `last_error` must not contain secrets or personal data; handlers return sentinel-style messages. The worker removes a PostgreSQL message from what it stores and logs, and nothing else.
+Handler errors written to `last_error` must not contain secrets or personal data; handlers return sentinel-style messages. The worker removes a PostgreSQL message from what it stores, logs and puts on a span, and nothing else.
+
+A message remembers who caused it. `Add` stores the request identifier, the correlation identifier and the `traceparent` of the context it is called with, and the worker puts them back before it calls the handler. One search by correlation identifier then finds the request's lines and every line its messages wrote, minutes or retries later, and the handler's span is a child of the request's span in the same trace. Only `traceparent` is kept; vendor trace state does not cross the queue. A use case therefore passes the request's context to `Add`, never a fresh one.
 
 ## 12. Kernel: `internal/platform/logx`
 

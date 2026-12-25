@@ -55,8 +55,8 @@ Each tool has its own module file so its dependencies never touch the applicatio
 ```
 tools/task/go.mod      github.com/go-task/task/v3/cmd/task          v3.55.0
 tools/lint/go.mod      github.com/golangci/golangci-lint/v2/cmd/golangci-lint   v2.16.0
-tools/vuln/go.mod      golang.org/x/vuln/cmd/govulncheck            latest at execution
-tools/oasdiff/go.mod   github.com/oasdiff/oasdiff                   latest at execution (≥ v1.16.0 for OpenAPI 3.1)
+tools/vuln/go.mod      golang.org/x/vuln/cmd/govulncheck            v1.11.0
+tools/oasdiff/go.mod   github.com/oasdiff/oasdiff                   v1.46.0
 ```
 
 Created with, for example:
@@ -127,7 +127,7 @@ tasks:
     desc: Contract is compatible with main and the generated types are current.
     deps: [web:install]
     cmds:
-      - '{{.OASDIFF}} breaking --fail-on ERR origin/main:{{.OPENAPI}} {{.OPENAPI}}'   # oasdiff reads the first one from git itself
+      - '{{.OASDIFF}} breaking --fail-on ERR --severity-levels tools/oasdiff/levels.txt origin/main:{{.OPENAPI}} {{.OPENAPI}}'   # oasdiff reads the first one from git itself
       - cd apps/web && bun run check:api   # openapi-typescript --check: fails if the generated types are stale
       - cd apps/web && bun run check:planned   # the planned document still parses and its references resolve
 
@@ -238,12 +238,16 @@ Notes for whoever writes it (work package R1-3):
 - Until R5-1 the web app's `lint` script is its type check, so `check:web` type-checks twice. R5-1 makes `lint` the linter.
 - The three parts of `check` are `deps`, which Task runs side by side. Two of them need the web app's packages, so installing them is a task of its own with `run: once`: it runs one time and whoever else needs it waits for it. The proof is `task check` on a checkout with no `apps/web/node_modules`.
 - `contracts` gives oasdiff the base as `origin/main:<path>`, which the tool reads from git without a file in between (its documentation: *Loading Specs from Git Revisions*). That is why the `check` job fetches the whole history: with the default shallow checkout there is no `origin/main` to read.
+- `tools/oasdiff/levels.txt` holds one line: `response-property-enum-value-added info`. oasdiff 1.46.0 calls a new value in an enumeration that a response carries an error, and reports it once for every operation and status that can return the schema, so one new error code is 316 errors. By the API's own rules it is no breaking change: *New enum values require tolerant clients* (PRD API standards §8), *Additive codes may be introduced without a major API version* (error catalogue), and the one client in this repository is tolerant by rule (`frontend.md` F-8). Every other check keeps the tool's level (`http.md` H-15). Tried with the tool on a contract that gains one error code and one action type: with the line it passes, without it it fails.
 - Task brings its own `mkdir`, `cp`, `rm` and the like on Windows (since 3.45.3), so a command here may use them. Anything else a command calls has to be on the `PATH` of every machine that runs the task.
 - `db:drill` asserts only on what the drill itself wrote: a marker row, the number of applied migrations, and that recovery ended (R2-2). A later package that drops a table or changes a seed has nothing to change in it. From P1-3 the check also runs the ledger's verification inside the restored server.
 - `up --wait` needs a compose provider that implements it (Docker Compose v2 does). The restore check waits for recovery to end by itself (R2-2), so the Taskfile needs no sleep. If a provider returns before the recreated restore server accepts connections at all, use Docker Compose's binary as the provider rather than adding one here.
 - `check:go` blanks the two test-service addresses, so `task check` never needs a database or Redis: without an address the harness skips the test. `test:db` sets `ATLAS_TEST_REQUIRE_SERVICES`, under which the harness fails where it would skip. No workflow sets or clears anything for this. The `CI` variable is read in one place: it adds `-race` to `test:db` and `test:db:repeat`, because the race detector needs a C compiler, which CI has and the owner's Windows machine does not. A value a task sets loses to one already in the environment Task was started from, so do not export either address in a shell profile.
 - `test:db:repeat` is how a work package's "run it twenty times" is run. A plain `go test -count=20` on a laptop would skip every database test and report success.
-- Until work package R2-2 lands `pgtest`, the existing database tests read `ATLAS_P01_*` variables from a prepared stack. During that window `test:db` has no `deps` and one command, `pwsh -NoProfile -File ./scripts/ci-database-tests.ps1 -ContainerRuntime {{.ATLAS_CONTAINER_RUNTIME | default "docker"}} {{if .CI}}-Race{{end}}`: the transitional script added by R0-2, which also runs the four shell tests of the database (R1-3) and fails on a skipped test. `test:db:repeat` comes with R2-2, which deletes the script and switches `test:db` to the form shown here.
+- Until work package R2-2 lands `pgtest`, the existing database tests read `ATLAS_P01_*` variables from a prepared stack. During that window `test:db` is the form R1-3 built and the file holds: `db:legacy` starts PostgreSQL and Redis of the development stack and applies roles, migrations and seeds; the four shell tests of the database run; then every Go test runs once with `-p 1` (the old tests share one database) and the task fails on any `--- SKIP` line. `ATLAS_COMPOSE` names the compose command (`docker compose` unless set). `test:db:repeat` comes with R2-2, which switches `test:db` to the form shown here.
+- **The old identity tests race, and the old stores give up under a race.** Measured before anything was changed: 11 failures in 25 runs of `internal/identity/persistence`, across five tests, each a racing call answered `IDENTITY_UNAVAILABLE` (findings C02 and C17), plus one stopwatch assertion. A gate that fails one run in three teaches whoever runs it to run it again, so two things were done to the old tests and nothing to the old code: every call made from a racing goroutine goes through `settled` (`settled_test.go`), which repeats it while the store answers that it gave up, as a client is told to; and the stopwatch assertion is gone. The assertions about what a race leaves behind are untouched. R4 replaces these stores with ones that wait for a row lock, and the file goes with the directory in R4-6. Do not use `settled`, or anything like it, in a new test.
+- **A lock timeout in a test is a finding.** Test pools keep the limits of their roles (`lock_timeout` 250 ms for `atlas_api`), so a deadlock shows as `55P03` long before PostgreSQL would name it one, and `pg.InTx` does not retry that. A new test that fails with it has found a slow holder or two commands that lock in different orders. Fix the order. Do not raise the limit, lift it in the harness, or repeat the test.
+- **Empty caches are slow, and the limits allow for it.** On Linux with four processors and nothing cached, building Task took 398 s, building the linter 344 s and the first analysis 412 s; warm, the analysis takes 4 s. The linter therefore has no time limit of its own (`run.timeout` unset means none in golangci-lint 2), and the two CI jobs have 30 minutes, which only the first run after a change of a `go.sum` comes near. A job cut off before it ends saves no cache, so a limit below the cold time would fail every run after it too.
 - The test stack is its own compose file (`deploy/local/compose.test.yaml`, project `atlas-test`) with fixed throwaway credentials and no variables, so `task test:db` needs no environment file and never touches the development database.
 - The `dotenv` line and the `--env-file` in `COMPOSE` are shown as they stand from work package R2-4, when the development values become a committed file. A `dotenv` at the top of a Taskfile is read before any task runs, and a missing file is passed over without a word, so it may only name a file that always exists. Between R2-2 and R2-4 the values still come from a file the legacy tooling generates on first use; R2-2 says how the tasks read it in that window.
 - `db:apply` is `db:dev` without the container: it creates the roles, migrates and seeds whatever database the settings name. `db:status` lists what is not applied. They exist so that nobody runs `dbctl` without its settings. A variable set in the shell wins over the file, which is how R2-2 builds a second database with `db:apply`.
@@ -257,9 +261,6 @@ Notes for whoever writes it (work package R1-3):
 ```yaml
 # .golangci.yml
 version: "2"
-
-run:
-  timeout: 5m
 
 formatters:
   enable:
@@ -317,6 +318,9 @@ linters:
           msg: configuration is read once in cmd/*/config.go (house rule G-37)
         - pattern: ^fmt\.Print(f|ln)?$
           msg: use slog
+        - pattern: .*
+          pkg: ^encoding/json$
+          msg: JSON is encoding/json/v2 (house rule G-42)
         - pattern: ^testing\.(T|B|F|TB|common)\.Skip(f|Now)?$
           msg: a test never skips (house rule T-4); only the two harnesses may, and under task test:db they fail instead
     nolintlint:
@@ -395,7 +399,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@<sha>
         with:
@@ -414,7 +418,7 @@ jobs:
 
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@<sha>
         with:
@@ -422,9 +426,9 @@ jobs:
       - uses: actions/setup-go@<sha>
         with:
           go-version-file: go.mod
-          cache-dependency-path: |
+          cache-dependency-path: |     # its own cache: this job builds with the race detector and only needs Task
             go.sum
-            tools/*/go.sum
+            tools/task/go.sum
       - run: go tool -modfile=tools/task/go.mod task test:db
 ```
 
@@ -477,7 +481,7 @@ permissions:
 jobs:
   vuln:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@<sha>
         with:

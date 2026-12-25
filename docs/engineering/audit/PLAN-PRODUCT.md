@@ -40,11 +40,13 @@ This order replaces the PRD's phase order (decision D-02). The PRD puts customer
 ## 3. What can run at the same time
 
 ```
-R0 ─ R1 ─ R2 ─┬─ R3 ─ R4 (tag v0.1.0) ─┬─ P2-1 ─┬─ P3-1 ─┬─ P3-2 ─┐
-              │                        │        │        ├─ P3-3 ─┴─ P3-5
-              ├─ R5 ───────────────────┼─ P2-2 ─┘        └─ P3-4 (also needs R2-8)
-              └─ P1-1 ─ P1-2 ─ P1-3 ───┘
+R0 ─ R1 ─ R2 ─┬─ R3 ─ R4 (tag v0.1.0) ─┬─ P2-1 ─┬─ P3-0 ─ P3-1 ─┬─ P3-2 ─┐
+              │                        │        │               ├─ P3-3 ─┴─ P3-5
+              ├─ R5 ───────────────────┼─ P2-2 ─┘               ├─ P3-4
+              └─ P1-1 ─ P1-2 ─ P1-3 ───┘                        └─ P3-6
 ```
+
+P3-0, P3-4 and P3-6 also need R2-8, the worker.
 
 - **P1 needs only R1, R2-1, R2-2, R2-3, R2-4, R2-5 and R2-9.** It touches `internal/ledger`, `db/migrations`, `db/roles.sql`, `db/database.sql`, `db/db_test.go`, `internal/layout_test.go`, `db/recovery/verify-restore.sh`, `cmd/dbctl`, one task in `Taskfile.yml` and, if R2-8 is not merged yet, one line of `deploy/local/dev.env`. It can run beside R3, R4 and R5. R3 touches none of those. R4 and R5 change five of them as well: `internal/layout_test.go` (R4-3, another entry of the same list), `db/db_test.go` (R4-7, other lines), `Taskfile.yml` (R4-7 and R5-4, other lines), `deploy/local/dev.env` (R4-4 and R5-1, other lines), and `db/migrations`, where whoever merges second renumbers their file. Each of the first four is a merge by hand that keeps both sides.
 - P2 waits for the tag: it is the first product code to use the router, the command path and the authorizer.
@@ -56,7 +58,8 @@ R0 ─ R1 ─ R2 ─┬─ R3 ─ R4 (tag v0.1.0) ─┬─ P2-1 ─┬─ P3-1 
 | P1-2 reversal | S | P3-2 list | S |
 | P1-3 verification | M | P3-3 history | M |
 | P2-1 wallets | M | P3-4 scheduled verification | S |
-| P2-2 wallet screens | S | P3-5 screens | M |
+| P2-2 wallet screens | S | P3-5 screens | L |
+| P3-0 recipient confirmation | M | P3-6 first measurement | M |
 
 S is one focused session, M two, L three or more with a review between.
 
@@ -164,12 +167,12 @@ Nothing in P7 is a feature. Its output is numbers, drills and a README that make
 
 ## 8. Where the PRD and the contract disagree
 
-Listed so that none is resolved silently. Each has a recommended answer; the first two affect P3 and are decision **D-21** in the README. The rest are settled at the kickoff of the package that meets them.
+Listed so that none is resolved silently. The first two are settled: the owner chose the PRD's side (D-21, `DECISIONS.md` 3.4), and P3-0 and P3-1 change the contract. Each of the others has a recommended answer and is settled at the kickoff of the package that meets it.
 
 | # | PRD says | Contract says | Recommended |
 |---|---|---|---|
-| 1 | recipients are resolved and confirmed first (`POST /v1/recipient-resolutions`, `recipient_token`) | `createTransfer` takes `destination.wallet_id` | ship P3 on the contract; add a confirmation operation only if the owner wants the flow (D-21) |
-| 2 | transfers carry a narration | `Transfer` has no `description`; only the request and the history row do | leave as ratified; the sender sees it in history (D-21) |
+| 1 | recipients are resolved and confirmed first (`POST /v1/recipient-resolutions`, `recipient_token`) | `createTransfer` takes `destination.wallet_id` | **settled, D-21:** P3-0 adds `resolveRecipient`; from P3-1 `createTransfer` takes `destination.recipient_token` and nothing else |
+| 2 | transfers carry a narration | `Transfer` has no `description`; only the request and the history row do | **settled, D-21:** from P3-1 `Transfer` carries `description` |
 | 3 | wallets are created and closed | no operation for either | creation is a system action; closing waits for an operation |
 | 4 | wallets are frozen and restricted | only customer restrictions exist | K-5 |
 | 5 | `POST /v1/operations/transfers/{id}/reversal-requests`, `POST /v1/transfers/{id}/disputes` | neither exists | K-6 |
@@ -185,7 +188,7 @@ Listed so that none is resolved silently. Each has a recommended answer; the fir
 | LED | 001–003, 010–018, 020, 021, 030–033, 050 | | | | | 004, 022 | 023, 034 (P7), 040–043, 051–053 |
 | WAL | | 001–003, 010–014 | | | | 004, 005, 020–023 | |
 | HLD | | | | 001–005, 010–015 | | | |
-| ITR | | | 001, 003–005, 010–015, 030, 040, 041 | | | 020–023, 031–034, 042 | 002 (D-21) |
+| ITR | | | 001–005, 010–015, 030, 040, 041 | | | 020–023, 031–034, 042 | |
 | LIM | | | 001–006 (amount limits) | | | count limits, tiers | |
 | RSK | | | 004, 010, 013 | | | 014, 030–033 | rules engine |
 

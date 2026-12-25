@@ -260,7 +260,9 @@ WHERE credential_id = $1`, credentialIDs[0].String()).Scan(&storedDocument); err
 		go func(index int) {
 			ready.Done()
 			<-start
-			result, callErr := store.RotateCredential(ctx, rotateCommands[index])
+			result, callErr := settled(func() (identity.CredentialMutationResult, error) {
+				return store.RotateCredential(ctx, rotateCommands[index])
+			})
 			outcomes <- rotateOutcome{index: index, result: result, err: callErr}
 		}(index)
 	}
@@ -307,8 +309,10 @@ WHERE tenant_id = $1 AND actor_principal_id = $2 AND operation = 'rotate'
 		inFlight.Add(1)
 		go func() {
 			defer inFlight.Done()
-			_, callErr := authenticate(candidate.id, candidate.verifier, now.Add(4*time.Minute), "test",
-				identity.APICredentialAudience, identity.APICredentialScopeIdentityRead, networkOne)
+			_, callErr := settled(func() (identity.CredentialAuthentication, error) {
+				return authenticate(candidate.id, candidate.verifier, now.Add(4*time.Minute), "test",
+					identity.APICredentialAudience, identity.APICredentialScopeIdentityRead, networkOne)
+			})
 			authErrors <- callErr
 		}()
 	}

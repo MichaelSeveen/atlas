@@ -1,0 +1,7 @@
+[install]
+exact = true
+linker = "isolated"
+
+[run]
+# Inside a script, `node` is Bun. Nothing here may need Node.js.
+bun = true

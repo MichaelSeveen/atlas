@@ -263,5 +263,7 @@ func encodeRawURL(value []byte) string {
 	return result.String()
 }
 
-var _ CredentialStore = (*fakeCredentialStore)(nil)
-var _ CredentialRateLimiter = (*fakeCredentialLimiter)(nil)
+var (
+	_ CredentialStore       = (*fakeCredentialStore)(nil)
+	_ CredentialRateLimiter = (*fakeCredentialLimiter)(nil)
+)

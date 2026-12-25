@@ -10,15 +10,16 @@ import (
 	"sync"
 	"time"
 
+	metricapi "go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/propagation"
+	traceapi "go.opentelemetry.io/otel/trace"
+
 	"github.com/MichaelSeveen/atlas/internal/identity"
 	"github.com/MichaelSeveen/atlas/internal/operations"
 	"github.com/MichaelSeveen/atlas/internal/platform/clock"
 	"github.com/MichaelSeveen/atlas/internal/platform/correlation"
 	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
 	"github.com/MichaelSeveen/atlas/internal/platform/logging"
-	metricapi "go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/propagation"
-	traceapi "go.opentelemetry.io/otel/trace"
 )
 
 const ContractVersion = "2026-07-20"

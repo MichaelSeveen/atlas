@@ -181,29 +181,6 @@ Alerts:
 
 A reviewer can preview and complete a transfer, inspect every decision and posting, race duplicate and concurrent submissions, simulate response loss, trigger review, dispute it, request a reversal, and prove that balance and journal invariants hold.
 
-## X content pillars
-
-### Pillar A — “The transfer success toast is the least interesting part”
-
-Walk through the transaction inspector from browser to journal and outbox.
-
-### Pillar B — “Exactly-once is a business invariant, not a broker feature”
-
-- Duplicate requests from two replicas.
-- Unique idempotency record and journal reference.
-- Duplicate notification tolerated separately.
-
-### Pillar C — “Recipient preview can create a money-redirection bug”
-
-- Alias resolution token.
-- Stale preview test.
-- Masked confirmation UX.
-
-### Pillar D — “A reversal is a new transfer through the books”
-
-- Show original journal and compensating journal.
-- Demonstrate insufficient recipient funds and case path.
-
 ## Do not waste time on
 
 - confetti or social payment feeds;

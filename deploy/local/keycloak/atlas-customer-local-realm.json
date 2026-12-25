@@ -86,7 +86,8 @@
       "email": "customer@synthetic.invalid",
       "firstName": "Synthetic",
       "lastName": "Customer",
-      "attributes": {"synthetic_data": ["true"]}
+      "attributes": {"synthetic_data": ["true"]},
+      "credentials": [{"type": "password", "value": "atlas-dev-only", "temporary": false}]
     }
   ]
 }

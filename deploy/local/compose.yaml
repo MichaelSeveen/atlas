@@ -14,7 +14,7 @@ x-app-security: &app-security
 
 services:
   postgres:
-    image: docker.io/library/postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     entrypoint: ["/database/recovery/postgres-entrypoint.sh"]
     environment:
       POSTGRES_DB: ${ATLAS_POSTGRES_DB:?required}
@@ -26,8 +26,6 @@ services:
       ATLAS_POSTGRES_PASSWORD: ${ATLAS_POSTGRES_PASSWORD:?required}
       ATLAS_POSTGRES_API_USER: ${ATLAS_POSTGRES_API_USER:?required}
       ATLAS_POSTGRES_API_PASSWORD: ${ATLAS_POSTGRES_API_PASSWORD:?required}
-      ATLAS_IDENTITY_CSRF_KEY: ${ATLAS_IDENTITY_CSRF_KEY:?required}
-      ATLAS_IDENTITY_TRANSACTION_KEY: ${ATLAS_IDENTITY_TRANSACTION_KEY:?required}
       ATLAS_POSTGRES_BACKUP_USER: ${ATLAS_POSTGRES_BACKUP_USER:?required}
       ATLAS_POSTGRES_BACKUP_PASSWORD: ${ATLAS_POSTGRES_BACKUP_PASSWORD:?required}
       ATLAS_POSTGRES_BREAK_GLASS_USER: ${ATLAS_POSTGRES_BREAK_GLASS_USER:?required}
@@ -57,7 +55,7 @@ services:
     networks: [atlas-internal]
 
   redis:
-    image: docker.io/library/redis:8.2.7-alpine@sha256:223b183cbc49f5ff48728e1fc52ccf101f05072decad2bd9867281a3c9bf75fd
+    image: docker.io/library/redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     command: ["sh", "-c", "exec redis-server --appendonly no --save '' --requirepass \"$${ATLAS_REDIS_PASSWORD}\" --maxmemory 64mb --maxmemory-policy allkeys-lru"]
     environment:
       ATLAS_REDIS_PASSWORD: ${ATLAS_REDIS_PASSWORD:?required}
@@ -75,45 +73,8 @@ services:
     pids_limit: 96
     networks: [atlas-internal]
 
-  nats:
-    image: docker.io/library/nats:2.14.0-alpine@sha256:4e4b6c6da8e5dd1c1972aef235279bb99a4554e3277969c25baf06fe75bf3a47
-    command: ["-c", "/etc/nats/nats.conf"]
-    environment:
-      ATLAS_NATS_TOKEN: ${ATLAS_NATS_TOKEN:?required}
-    volumes:
-      - ./nats.conf:/etc/nats/nats.conf:ro
-      - atlas-nats:/data/jetstream
-    ports:
-      - "127.0.0.1:14222:4222"
-      - "127.0.0.1:18222:8222"
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    restart: unless-stopped
-    mem_limit: 128m
-    pids_limit: 96
-    networks: [atlas-internal]
-
-  minio:
-    image: quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z@sha256:d249d1fb6966de4d8ad26c04754b545205ff15a62e4fd19ebd0f26fa5baacbc0
-    command: ["server", "/data", "--console-address", ":9001"]
-    environment:
-      MINIO_ROOT_USER: ${ATLAS_MINIO_ROOT_USER:?required}
-      MINIO_ROOT_PASSWORD: ${ATLAS_MINIO_ROOT_PASSWORD:?required}
-      MINIO_BROWSER_REDIRECT_URL: http://127.0.0.1:19001
-    volumes:
-      - atlas-minio:/data
-    ports:
-      - "127.0.0.1:19000:9000"
-      - "127.0.0.1:19001:9001"
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    restart: unless-stopped
-    mem_limit: 256m
-    pids_limit: 128
-    networks: [atlas-internal]
-
   otel-collector:
-    image: docker.io/otel/opentelemetry-collector:0.155.0@sha256:140cdb56eeea12ebc33bb4f7109fd4eef90391933f8d85b33384fcfe1cf040c4
+    image: docker.io/otel/opentelemetry-collector:0.167.0@sha256:5aa3a4501ec3748a48ec7bc1558ce8803d8250f3f859cd8fbc789f3f771dac83
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
@@ -125,7 +86,7 @@ services:
     networks: [atlas-internal]
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.7.0@sha256:1362a9d9f13ab325231ea133610cc905e12805804abc7acbef552dd613720aa6
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     command: ["start-dev", "--import-realm", "--http-enabled=true", "--hostname-strict=false"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${ATLAS_KEYCLOAK_ADMIN:?required}
@@ -169,7 +130,7 @@ services:
       ATLAS_REDIS_PASSWORD: ${ATLAS_REDIS_PASSWORD:?required}
     volumes:
       - ../environments/local.json:/config/environment.json:ro
-    depends_on: [postgres, redis, nats, minio, otel-collector, keycloak]
+    depends_on: [postgres, redis, otel-collector, keycloak]
     ports:
       - "127.0.0.1:18080:8080"
     healthcheck:
@@ -191,7 +152,7 @@ services:
       ATLAS_POSTGRES_WORKER_PASSWORD: ${ATLAS_POSTGRES_WORKER_PASSWORD:?required}
     volumes:
       - ../environments/local.json:/config/environment.json:ro
-    depends_on: [postgres, redis, nats, minio, otel-collector, keycloak]
+    depends_on: [postgres, redis, otel-collector, keycloak]
 
   simulator:
     <<: *app-security
@@ -201,7 +162,7 @@ services:
       ATLAS_ENV_CONFIG: /config/environment.json
     volumes:
       - ../environments/local.json:/config/environment.json:ro
-    depends_on: [postgres, redis, nats, minio, otel-collector, keycloak]
+    depends_on: [postgres, redis, otel-collector, keycloak]
 
   web:
     <<: *app-security
@@ -226,7 +187,7 @@ services:
       retries: 30
 
   postgres-restore:
-    image: docker.io/library/postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     profiles: [recovery]
     entrypoint: ["/recovery/restore-entrypoint.sh"]
     environment:
@@ -263,6 +224,4 @@ volumes:
   atlas-postgres-backups:
   atlas-postgres-wal:
   atlas-postgres-restore:
-  atlas-nats:
-  atlas-minio:
   atlas-keycloak:

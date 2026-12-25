@@ -174,32 +174,6 @@ Runbooks:
 
 A reviewer can complete synthetic onboarding, trigger deterministic provider outcomes, review a case, apply overlapping restrictions, attempt a mass-assignment attack, change a contact point under step-up, inspect consent/version evidence, and run a retention dry run without damaging financial references.
 
-## X content pillars
-
-### Pillar A — “KYC is a state machine, not a verified boolean”
-
-- Publish the state diagram.
-- Demonstrate callback-before-response and late contradictory callback.
-- Explain immutable decision history.
-
-### Pillar B — “Privacy architecture changed my database design”
-
-- Show field-to-purpose/retention matrix.
-- Explain why event payloads do not carry entire customer objects.
-- Demonstrate a data export and a safe closure/pseudonymisation flow.
-
-### Pillar C — “Why removing one restriction must not unblock an account”
-
-- Show overlapping restriction composition.
-- Demonstrate concurrent removal test.
-- Explain source, scope, expiry, and approval.
-
-### Short-form posts
-
-- A screenshot of the capability/limit explanation UI.
-- “The five pieces of evidence I store instead of a real ID document.”
-- “How a stale privacy notice tab becomes a correctness problem.”
-
 ## Do not waste time on
 
 - OCR, facial recognition, liveness, or real identity-document collection;

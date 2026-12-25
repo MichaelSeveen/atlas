@@ -103,8 +103,24 @@ Every non-2xx response uses RFC 9457 Problem Details with `application/problem+j
 | Code | Status | Retryable | Meaning |
 |---|---:|---:|---|
 | `CUSTOMER_NOT_ELIGIBLE` | 422 | No | Lifecycle/KYC state disallows feature |
+| `CUSTOMER_PROFILE_PRECONDITION_FAILED` | 412 | No | Strong Customer profile ETag no longer matches |
+| `CUSTOMER_POLICY_VERSION_CONFLICT` | 409 | Yes | Restriction/contact/KYC command did not observe the expected coherent policy version |
+| `CONTACT_CHANGE_STATE_CONFLICT` | 409 | No | Verification, activation, cancellation, or expiry is invalid for the current request state |
+| `CONTACT_CHANGE_COOLING_OFF` | 409 | Yes | Verified contact cannot activate before the fixed protection interval elapses |
+| `CONTACT_VERIFICATION_INVALID` | 422 | No | Synthetic possession proof is invalid without revealing contact ownership |
+| `CONTACT_VERIFICATION_RATE_LIMITED` | 429 | Yes | Bounded verification attempts were exhausted |
 | `KYC_REQUIRED` | 403 | No | Required tier not met |
 | `KYC_REVIEW_PENDING` | 409 | Yes | Review not complete |
+| `KYC_CASE_STATE_CONFLICT` | 409 | No | Requested transition is invalid; authenticated late evidence is recorded without regression |
+| `KYC_CASE_PRECONDITION_FAILED` | 412 | No | Strong KYC case ETag no longer matches |
+| `KYC_DUPLICATE_REVIEW_REQUIRED` | 409 | No | Comparison signal requires review and never auto-merges Customers |
+| `KYC_REVIEW_NOTE_REJECTED` | 422 | No | Review note contains prohibited or unsafe content under the closed detector policy |
+| `KYC_PROVIDER_EVENT_CONFLICT` | 409 | No | Provider/event ID was reused with a different exact raw-body digest and was quarantined |
+| `KYC_PROVIDER_BINDING_MISMATCH` | 202 | No | Authenticated event was quarantined because provider/customer/case/submission/fingerprint binding failed |
+| `PRIVACY_NOTICE_STALE` | 409 | No | Presented or accepted notice is not the current applicable version |
+| `PRIVACY_PREFERENCE_PRECONDITION_FAILED` | 412 | No | Strong preference ETag no longer matches |
+| `RETENTION_MODE_UNAVAILABLE` | 422 | No | Only deterministic dry-run mode exists; deletion/export/closure modes are rejected |
+| `RESTRICTION_APPROVAL_REQUIRED` | 202 | No | Weakening or removal was bound to a typed maker-checker approval |
 | `ACCOUNT_RESTRICTED` | 423 | No | Restriction blocks action |
 | `TRANSACTION_LIMIT_EXCEEDED` | 422 | No | Amount/count/balance limit exceeded |
 | `RISK_REVIEW_REQUIRED` | 409 | No | Case created; command is not silently accepted |

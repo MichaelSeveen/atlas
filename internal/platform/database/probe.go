@@ -12,12 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MichaelSeveen/atlas/internal/platform/migration"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	metricapi "go.opentelemetry.io/otel/metric"
 	traceapi "go.opentelemetry.io/otel/trace"
+
+	"github.com/MichaelSeveen/atlas/internal/platform/migration"
 )
 
 var identifierPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{2,62}$`)

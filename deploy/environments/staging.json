@@ -14,8 +14,6 @@
   "services": [
     {"name": "postgres", "address": "postgres.staging.atlas.invalid:5432", "synthetic": true},
     {"name": "redis", "address": "redis.staging.atlas.invalid:6379", "synthetic": true},
-    {"name": "broker", "address": "broker.staging.atlas.invalid:4222", "synthetic": true},
-    {"name": "object-storage", "address": "objects.staging.atlas.invalid:9000", "synthetic": true},
     {"name": "telemetry", "address": "telemetry.staging.atlas.invalid:4317", "synthetic": true},
     {"name": "identity-provider", "address": "identity.staging.atlas.invalid:8080", "synthetic": true}
   ],
@@ -24,9 +22,7 @@
     "encryption": "secret://atlas/staging/encryption",
     "database": "secret://atlas/staging/database",
     "identity": "secret://atlas/staging/identity",
-    "merchant": "secret://atlas/staging/merchant",
-    "broker": "secret://atlas/staging/broker",
-    "object-storage": "secret://atlas/staging/object-storage"
+    "merchant": "secret://atlas/staging/merchant"
   },
   "oidc_providers": [
     {

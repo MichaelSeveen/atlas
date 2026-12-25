@@ -81,8 +81,7 @@ A phase is complete only when all of the following exist:
 - observability dashboard and alerts for the new flow;
 - runbook for stuck or failed states;
 - seeded demonstration scenario;
-- evidence entry in the traceability matrix;
-- at least one technical content artifact grounded in real implementation evidence.
+- evidence entry in the traceability matrix.
 
 ## 4. Evidence types
 

@@ -203,7 +203,9 @@ INSERT INTO atlas_identity.sessions (
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			result, callErr := store.UpdateMemberRole(ctx, command)
+			result, callErr := settled(func() (identity.UpdateOrganizationMemberRoleResult, error) {
+				return store.UpdateMemberRole(ctx, command)
+			})
 			results <- callResult{result: result, err: callErr}
 		}()
 	}

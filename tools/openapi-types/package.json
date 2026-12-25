@@ -1,0 +1,13 @@
+{
+  "name": "atlas-openapi-types",
+  "private": true,
+  "scripts": {
+    "generate": "openapi-typescript ../../docs/atlas-prd/03-contracts/openapi.yaml -o ../../apps/web/src/generated/openapi.ts --immutable",
+    "check": "openapi-typescript ../../docs/atlas-prd/03-contracts/openapi.yaml -o ../../apps/web/src/generated/openapi.ts --immutable --check",
+    "check:planned": "openapi-typescript ../../docs/atlas-prd/03-contracts/openapi.planned.yaml -o ../../.task/openapi.planned.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

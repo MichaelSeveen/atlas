@@ -135,38 +135,6 @@ Runbooks:
 
 Phase 00 passes only when a fresh machine can clone the repository, verify toolchain prerequisites, start the platform, run all checks, execute a traced request, create a signed build, restore the database, and reproduce the evidence using documented commands.
 
-## X content pillars
-
-### Pillar A — “Why I did not start my fintech project with the wallet screen”
-
-Thread beats:
-
-1. Screens are the least dangerous part of money movement.
-2. Show the trust-boundary diagram.
-3. Explain why build provenance, migrations, secrets, and restore are product requirements.
-4. Demonstrate a deliberately leaked canary secret blocked by CI.
-5. End with the exact phase gate.
-
-### Pillar B — “A modular monolith is not the beginner version of microservices”
-
-- Show bounded contexts and allowed dependency graph.
-- Explain which operations need one database transaction.
-- List extraction criteria.
-- Show one static dependency rule failing.
-
-### Pillar C — “The first production feature I built was a restore”
-
-- Explain why backup configuration is not recovery evidence.
-- Show point-in-time restore steps.
-- Run invariant and checksum verification.
-- Publish measured RTO for the test environment without inflating it into a production claim.
-
-### Short-form posts
-
-- A screenshot of the same request across browser, API, outbox, worker, and simulator trace.
-- “Five things Redis is forbidden to own in this wallet.”
-- “Why every feature flag in a financial system needs an expiry and rollback plan.”
-
 ## Do not waste time on
 
 - elaborate landing page;

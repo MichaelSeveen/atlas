@@ -15,9 +15,9 @@ import (
 
 var errRetryMemberRoleChange = errors.New("retry member role change transaction")
 
-// UpdateMemberRole executes only a direct viewer/operator transition. Any
-// administrator transition remains denied until the Operations approval owner
-// can create and execute the typed ADR 0014 action.
+// UpdateMemberRole changes a member between the viewer and operator roles. It
+// never makes or unmakes an administrator: such a change needs an approval, so
+// that a second person decides it, and is refused here.
 func (store *OrganizationStore) UpdateMemberRole(
 	ctx context.Context,
 	command identity.UpdateOrganizationMemberRoleCommand,

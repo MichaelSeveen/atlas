@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MichaelSeveen/atlas/internal/identity"
-	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/MichaelSeveen/atlas/internal/identity"
+	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
 )
 
 type httpCredentialMutation struct {
@@ -393,5 +394,7 @@ func mustHTTPID(t *testing.T, prefix string, value int) identifier.ID {
 	return id
 }
 
-var _ identity.CredentialStore = (*httpCredentialStore)(nil)
-var _ identity.CredentialRateLimiter = (*httpCredentialLimiter)(nil)
+var (
+	_ identity.CredentialStore       = (*httpCredentialStore)(nil)
+	_ identity.CredentialRateLimiter = (*httpCredentialLimiter)(nil)
+)

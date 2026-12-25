@@ -86,7 +86,8 @@
       "email": "merchant-operator@synthetic.invalid",
       "firstName": "Synthetic",
       "lastName": "Merchant Operator",
-      "attributes": {"synthetic_data": ["true"]}
+      "attributes": {"synthetic_data": ["true"]},
+      "credentials": [{"type": "password", "value": "atlas-dev-only", "temporary": false}]
     }
   ]
 }

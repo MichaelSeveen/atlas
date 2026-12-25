@@ -67,7 +67,3 @@ Expand/backfill/switch/contract, feature flags, shadow/differential validation, 
 ## Open questions and decisions required
 
 - ...
-
-## Evidence and content opportunity
-
-What durable artifact and engineering lesson will be publishable after verification?

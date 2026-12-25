@@ -14,14 +14,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MichaelSeveen/atlas/internal/platform/clock"
-	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
-	"github.com/MichaelSeveen/atlas/internal/platform/logging"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
+	"github.com/MichaelSeveen/atlas/internal/platform/clock"
+	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
+	"github.com/MichaelSeveen/atlas/internal/platform/logging"
 )
 
 const (

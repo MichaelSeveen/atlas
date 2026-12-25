@@ -8,11 +8,12 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	metricapi "go.opentelemetry.io/otel/metric"
+
 	"github.com/MichaelSeveen/atlas/internal/identity"
 	"github.com/MichaelSeveen/atlas/internal/operations"
 	"github.com/MichaelSeveen/atlas/internal/platform/identifier"
-	"go.opentelemetry.io/otel/attribute"
-	metricapi "go.opentelemetry.io/otel/metric"
 )
 
 type membershipRoleChangeApprovalPayloadRequest struct {

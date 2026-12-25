@@ -66,10 +66,9 @@ func Prepare(name Name, configDirectory, stateRoot string, now time.Time) (strin
 func completeRuntimeEnvironment(name Name, values map[string]string) (bool, error) {
 	changed := false
 	deterministic := map[string]string{
-		"ATLAS_ENVIRONMENT":     string(name),
-		"ATLAS_KEYCLOAK_ADMIN":  "atlas_" + string(name) + "_admin",
-		"ATLAS_MINIO_ROOT_USER": "atlas_" + string(name) + "_objects",
-		"ATLAS_POSTGRES_DB":     "atlas_" + strings.ReplaceAll(string(name), "-", "_"),
+		"ATLAS_ENVIRONMENT":    string(name),
+		"ATLAS_KEYCLOAK_ADMIN": "atlas_" + string(name) + "_admin",
+		"ATLAS_POSTGRES_DB":    "atlas_" + strings.ReplaceAll(string(name), "-", "_"),
 		// ATLAS_POSTGRES_USER remains the cluster bootstrap identity for
 		// compatibility with S04 developer state. Application processes receive
 		// only their dedicated non-superuser credentials below.
@@ -94,7 +93,6 @@ func completeRuntimeEnvironment(name Name, values map[string]string) (bool, erro
 	for _, key := range []string{
 		"ATLAS_IDENTITY_CSRF_KEY", "ATLAS_IDENTITY_NETWORK_SIGNAL_KEY", "ATLAS_IDENTITY_TRANSACTION_KEY",
 		"ATLAS_KEYCLOAK_ADMIN_PASSWORD", "ATLAS_SYNTHETIC_OIDC_TEST_PASSWORD",
-		"ATLAS_MINIO_ROOT_PASSWORD", "ATLAS_NATS_TOKEN",
 		"ATLAS_POSTGRES_API_PASSWORD", "ATLAS_POSTGRES_BACKUP_PASSWORD", "ATLAS_POSTGRES_BREAK_GLASS_PASSWORD",
 		"ATLAS_POSTGRES_MIGRATION_PASSWORD", "ATLAS_POSTGRES_PASSWORD", "ATLAS_POSTGRES_REPORTING_PASSWORD",
 		"ATLAS_POSTGRES_WORKER_PASSWORD", "ATLAS_REDIS_PASSWORD",
@@ -176,7 +174,6 @@ func validateRuntimeValues(values map[string]string) error {
 		"ATLAS_ENVIRONMENT", "ATLAS_IDENTITY_CSRF_KEY", "ATLAS_IDENTITY_NETWORK_SIGNAL_KEY", "ATLAS_IDENTITY_TRANSACTION_KEY",
 		"ATLAS_KEYCLOAK_ADMIN", "ATLAS_KEYCLOAK_ADMIN_PASSWORD",
 		"ATLAS_SYNTHETIC_OIDC_TEST_PASSWORD",
-		"ATLAS_MINIO_ROOT_PASSWORD", "ATLAS_MINIO_ROOT_USER", "ATLAS_NATS_TOKEN",
 		"ATLAS_POSTGRES_API_PASSWORD", "ATLAS_POSTGRES_API_USER", "ATLAS_POSTGRES_BACKUP_PASSWORD",
 		"ATLAS_POSTGRES_BACKUP_USER", "ATLAS_POSTGRES_BREAK_GLASS_PASSWORD", "ATLAS_POSTGRES_BREAK_GLASS_USER",
 		"ATLAS_POSTGRES_DB", "ATLAS_POSTGRES_MIGRATION_PASSWORD", "ATLAS_POSTGRES_MIGRATION_USER",

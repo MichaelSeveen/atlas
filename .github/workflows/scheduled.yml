@@ -1,0 +1,96 @@
+# .github/workflows/scheduled.yml
+name: scheduled
+on:
+  schedule:
+    - cron: '17 4 * * 1'          # Mondays 04:17 UTC
+  workflow_dispatch:
+  push:
+    # A change to this file, or to an image it builds and scans, is proven on the push that makes it.
+    paths:
+      - .github/workflows/scheduled.yml
+      - deploy/local/Containerfile.backend
+      - apps/web/Containerfile
+permissions:
+  contents: read
+
+jobs:
+  vuln:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod }
+      - run: go tool -modfile=tools/task/go.mod task vuln
+
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: backend, context: ., file: deploy/local/Containerfile.backend }
+          - { name: web, context: apps/web, file: apps/web/Containerfile }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --file ${{ matrix.file }} --tag atlas-${{ matrix.name }}:scan ${{ matrix.context }}
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with: { image: 'atlas-${{ matrix.name }}:scan', fail-build: true, severity-cutoff: high, only-fixed: true, output-format: table }   # table: the log names what was found
+      - if: matrix.name == 'web'
+        name: The image runs the Bun the tests ran on
+        run: test "bun@$(docker run --rm --entrypoint bun atlas-web:scan --version)" = "$(jq -r .packageManager apps/web/package.json)"
+
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod }
+      - run: go tool -modfile=tools/task/go.mod task db:drill
+
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod }
+      - run: go tool -modfile=tools/task/go.mod task fuzz
+
+  report:
+    needs: [vuln, images, drill, fuzz]
+    if: always() && github.event_name != 'push'   # a push shows its own result; it opens no issue
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result != "success") | .key' <<<"$NEEDS" | paste -sd ' ' -)
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label scheduled-failure --state open --json number --jq '.[0].number // empty')
+          if [ -n "$failed" ]; then
+            body="Failing: $failed. Run: $RUN_URL"
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              # --force makes this succeed whether or not the label is already there
+              gh label create scheduled-failure --repo "$GITHUB_REPOSITORY" --color B60205 --description "The scheduled checks are failing" --force
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "Scheduled checks are failing" --label scheduled-failure --body "$body"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --repo "$GITHUB_REPOSITORY" --comment "Passing again: $RUN_URL"
+          fi

@@ -224,37 +224,6 @@ Alerts:
 
 A reviewer can sign in under each role, search with masking, inspect a transaction end-to-end, open and assign a case, add safe notes/evidence, attempt forbidden actions, request and approve a compensating workflow, see stale-state protection, activate a synthetic break-glass exercise, and audit every access/action.
 
-## X content pillars
-
-### Pillar A — “The most important frontend in my wallet is not the customer app”
-
-- Show the operations transaction inspector.
-- Explain role-specific decisions and masked data.
-- Demonstrate one ambiguous payout investigation.
-
-### Pillar B — “Admin panels are security boundaries”
-
-- Show why hidden buttons are not authorization.
-- Cross-role API tests.
-- PII reveal expiry and browsing detection.
-
-### Pillar C — “There is no Edit Status button”
-
-- Compare generic admin mutation with narrow commands.
-- Show state preconditions, approval, and compensating accounting.
-
-### Pillar D — “Maker-checker under stale state”
-
-- Request action.
-- Change resource or permission.
-- Attempt approval and show safe rejection.
-
-### Short-form posts
-
-- A redacted transaction timeline screenshot.
-- “What a support agent can see versus finance versus risk.”
-- A break-glass game-day clip and review checklist.
-
 ## Do not waste time on
 
 - a generic low-code admin framework as the final product;

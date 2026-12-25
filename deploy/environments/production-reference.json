@@ -14,8 +14,6 @@
   "services": [
     {"name": "postgres", "address": "postgres.production-reference.atlas.invalid:5432", "synthetic": true},
     {"name": "redis", "address": "redis.production-reference.atlas.invalid:6379", "synthetic": true},
-    {"name": "broker", "address": "broker.production-reference.atlas.invalid:4222", "synthetic": true},
-    {"name": "object-storage", "address": "objects.production-reference.atlas.invalid:9000", "synthetic": true},
     {"name": "telemetry", "address": "telemetry.production-reference.atlas.invalid:4317", "synthetic": true},
     {"name": "identity-provider", "address": "identity.production-reference.atlas.invalid:8080", "synthetic": true}
   ],
@@ -24,9 +22,7 @@
     "encryption": "secret://atlas/production-reference/encryption",
     "database": "secret://atlas/production-reference/database",
     "identity": "secret://atlas/production-reference/identity",
-    "merchant": "secret://atlas/production-reference/merchant",
-    "broker": "secret://atlas/production-reference/broker",
-    "object-storage": "secret://atlas/production-reference/object-storage"
+    "merchant": "secret://atlas/production-reference/merchant"
   },
   "oidc_providers": [
     {

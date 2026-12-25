@@ -1,0 +1,102 @@
+# .golangci.yml
+version: "2"
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/MichaelSeveen/atlas
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - copyloopvar
+    - errcheck
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - gocritic
+    - gosec
+    - govet
+    - ineffassign
+    - modernize
+    - nilerr
+    - noctx
+    - nolintlint
+    - rowserrcheck
+    - sloglint
+    - sqlclosecheck
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+    - usestdlibvars
+    - usetesting
+    - wastedassign
+  settings:
+    errcheck:
+      exclude-functions:
+        - (github.com/jackc/pgx/v5.Tx).Rollback
+        - (*github.com/jackc/pgx/v5.Conn).Close
+    exhaustive:
+      default-signifies-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.Now$
+          msg: time is a parameter (house rule G-8); use the service clock
+        - pattern: ^(float32|float64)$
+          msg: money is money.Amount (house rule G-7)
+        - pattern: ^strconv\.ParseFloat$
+          msg: money is money.Amount (house rule G-7)
+        - pattern: ^os\.(Getenv|LookupEnv|Environ)$
+          msg: configuration is read once in cmd/*/config.go (house rule G-37)
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: use slog
+        - pattern: .*
+          pkg: ^encoding/json$
+          msg: use encoding/json/v2 (house rule G-42)
+        - pattern: ^testing\.(T|B|F|TB)\.Skip(f|Now)?$
+          msg: a test never skips (house rule T-4); only the two harnesses may, and under task test:db they fail instead
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    sloglint:
+      context: all
+      key-naming-case: snake
+      no-mixed-args: true
+  exclusions:
+    generated: strict
+    rules:
+      - path: ^cmd/
+        linters: [forbidigo]
+        text: 'time\.Now|os\.(Getenv|LookupEnv|Environ)'
+      - path: _test\.go$
+        linters: [gosec, unparam, noctx]
+      - path: _test\.go$                 # a test may use the clock, floats, the environment and print; it may not skip
+        linters: [forbidigo]
+        text: 'time\.Now|float(32|64)|strconv\.ParseFloat|os\.(Getenv|LookupEnv|Environ)|fmt\.Print'
+      - path: ^internal/platform/(pgtest|redistest|logx)/
+        linters: [forbidigo]
+    # Code that is not yet in house shape. Each line leaves with the work package it names.
+    paths:
+      - ^cmd/                         # R3-1, R3-6, R2-8
+      - ^internal/audit/              # R4-7
+      - ^internal/identity/           # R4-1 … R4-6
+      - ^internal/operations/         # R4-5
+      - ^internal/platform/actor/     # R4-7
+      - ^internal/platform/clock/     # R4-7
+      - ^internal/platform/correlation/  # R4-7
+      - ^internal/platform/database/  # R3-6
+      - ^internal/platform/domainerror/  # R4-7
+      - ^internal/platform/environment/  # R2-4
+      - ^internal/platform/identifier/   # R4-7
+      - ^internal/platform/logging/   # R2-5
+      - ^internal/platform/migration/ # R2-2
+      - ^internal/platform/money/     # R2-9
+      - ^internal/platform/secret/    # R2-4
+      - ^internal/platform/telemetry/ # R2-5

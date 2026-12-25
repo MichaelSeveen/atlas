@@ -216,33 +216,6 @@ Alerts:
 
 A reviewer can select simulator scenarios, create a payout, witness timeout-after-acceptance, recover by provider query, process duplicate/out-of-order callbacks, inspect one captured hold and journal, receive a synthetic cash-in, route a mismatch to suspense, and view all evidence in the operations timeline.
 
-## X content pillars
-
-### Pillar A — “A timeout does not mean a payment failed”
-
-- Demonstrate provider accepted then API timed out.
-- Explain unknown outcome state.
-- Query by provider idempotency key.
-- Prove no duplicate debit.
-
-### Pillar B — “I built a hostile payment provider on purpose”
-
-- Show simulator scenario matrix.
-- Duplicate, reorder, delay, and contradict callbacks.
-- Explain why deterministic simulators beat happy-path mocks.
-
-### Pillar C — “Why failover can double-charge a customer”
-
-- Show Provider A unknown outcome.
-- Explain why Atlas does not route to Provider B blindly.
-- Document safe recovery criteria.
-
-### Pillar D — “Raw provider evidence and normalized state are different data”
-
-- Show checksummed raw payload reference.
-- Show normalization and transition decision.
-- Explain access controls and privacy.
-
 ## Do not waste time on
 
 - real bank integration or live credentials;

@@ -1,4 +1,4 @@
-FROM docker.io/oven/bun:1.3.0-alpine@sha256:37e6b1cbe053939bccf6ae4507977ed957eaa6e7f275670b72ad6348e0d2c11f AS build
+FROM docker.io/oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS build
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml ./
 RUN bun install --frozen-lockfile
@@ -6,12 +6,14 @@ COPY public ./public
 COPY src ./src
 RUN bun run build
 
-FROM docker.io/library/alpine:3.23.5@sha256:1beb0dc0a51de7ff38e3b5274078a2e0b81113ba5c7535e1a03d5913a5edbda3
+FROM docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 ARG SOURCE_REVISION=development
 LABEL org.opencontainers.image.source="https://github.com/MichaelSeveen/atlas" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \
       org.opencontainers.image.title="Atlas feature-free React route shells"
-RUN apk add --no-cache libgcc=15.2.0-r2 libstdc++=15.2.0-r2 \
+# Until the base image ships busybox 1.38.0-r13 or later: three High advisories are fixed there.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client \
+    && apk add --no-cache libgcc libstdc++ \
     && addgroup -S -g 1000 bun \
     && adduser -S -D -H -u 1000 -G bun bun
 WORKDIR /app

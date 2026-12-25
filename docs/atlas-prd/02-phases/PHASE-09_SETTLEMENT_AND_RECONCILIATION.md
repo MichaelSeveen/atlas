@@ -189,38 +189,6 @@ Alerts:
 
 A reviewer can generate a hostile provider settlement file, upload it, verify checksum and duplicate detection, run deterministic reconciliation, inspect mismatches, resolve an exception through approval, post settlement, close the batch, tamper with the report and see verification fail, then rerun without losing prior evidence.
 
-## X content pillars
-
-### Pillar A — “A payment is not finished when the API says success”
-
-- Trace transaction to settlement.
-- Show provider file and internal record.
-- Explain why reconciliation closes the loop.
-
-### Pillar B — “I ran the same reconciliation twice and compared the bytes”
-
-- Explain deterministic inputs/cutoff/version.
-- Demonstrate identical output.
-- Then add a late internal record and compare a new run without mutating history.
-
-### Pillar C — “Fuzzy matching should not move money automatically”
-
-- Show exact versus candidate rules.
-- Present analyst decision and approval.
-- Explain false-match financial risk.
-
-### Pillar D — “Suspense is a controlled debt, not a trash bin”
-
-- Show suspense account and aging.
-- Assign owner and resolution.
-- Post approved correction.
-
-### Short-form posts
-
-- Provider control totals versus Atlas totals screenshot.
-- “Five reconciliation breaks a transaction table cannot reveal.”
-- Signed settlement close report and tamper demonstration.
-
 ## Do not waste time on
 
 - machine-learning matching;

@@ -218,34 +218,6 @@ Alerts:
 
 A reviewer can log in as customer, merchant member, support, risk, and finance; observe separate routes and data; attempt cross-tenant reads; create an approval; invalidate the maker’s permissions; prove execution is rechecked; rotate a merchant credential; and inspect the complete audit chain.
 
-## X content pillars
-
-### Pillar A — “RBAC is not authorization”
-
-- Start with a role that says `support`.
-- Show why tenant, object, field, purpose, step-up, and resource state still matter.
-- Demonstrate a BOLA test against a valid foreign identifier.
-- Show server-side field masking.
-
-### Pillar B — “Why my React app never receives an access token”
-
-- Diagram OIDC + BFF flow.
-- Explain session cookie controls and CSRF.
-- Demonstrate logout/back-forward-cache test.
-- Discuss trade-offs versus SPA token storage.
-
-### Pillar C — “Maker-checker is more than two buttons”
-
-- Show payload hashing, expiry, separation, and execution-time reauthorization.
-- Demonstrate role change between request and approval.
-- Publish the state machine.
-
-### Short-form posts
-
-- “Seven identity populations people collapse into one JWT.”
-- API key rotation demonstration with overlapping keys.
-- A permission matrix excerpt and the attack it prevents.
-
 ## Do not waste time on
 
 - implementing password hashing or WebAuthn server yourself;

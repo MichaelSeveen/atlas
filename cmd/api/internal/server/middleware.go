@@ -7,11 +7,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/MichaelSeveen/atlas/internal/platform/logging"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	metricapi "go.opentelemetry.io/otel/metric"
 	traceapi "go.opentelemetry.io/otel/trace"
+
+	"github.com/MichaelSeveen/atlas/internal/platform/logging"
 )
 
 func (a *App) Handler() http.Handler {

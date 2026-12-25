@@ -198,39 +198,6 @@ Critical alerts:
 
 A reviewer can inspect the chart of accounts, post controlled synthetic journal templates, trigger invalid journals, run concurrent posting tests, simulate commit-response loss, reverse an entry through approval, close a period, rebuild balances, and validate a signed verification report.
 
-## X content pillars
-
-### Pillar A — “A wallet balance is a liability, not a number on the user table”
-
-- Explain asset versus customer liability.
-- Show the cash-in and internal-transfer journal.
-- Demonstrate trial balance.
-
-### Pillar B — “My ledger has no update endpoint”
-
-- Show database permissions and append-only model.
-- Demonstrate a failed SQL update under application role.
-- Explain compensating entries.
-
-### Pillar C — “The network timed out after commit. Did I charge twice?”
-
-- Demonstrate commit-then-response-loss.
-- Retry with same idempotency key.
-- Trace the single journal and original response.
-
-### Pillar D — “Tests that would catch a fake double-entry ledger”
-
-- Property-based random journals.
-- Independent projection rebuild.
-- Role-level tamper test.
-- Concurrent period-close race.
-
-### Short-form posts
-
-- Debit/credit visual explainer using one real Atlas flow.
-- “Why I lock ledger accounts in sorted order.”
-- A signed daily balance-verification report.
-
 ## Do not waste time on
 
 - blockchain immutability claims;

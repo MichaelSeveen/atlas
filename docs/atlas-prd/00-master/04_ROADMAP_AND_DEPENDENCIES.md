@@ -49,7 +49,6 @@ flowchart LR
 - Frontend design system and accessibility harness may proceed during Phase 00.
 - Ledger documentation and accounting examples may proceed while identity integration is built.
 - Provider simulator can be designed during Phase 04 but cannot be integrated until internal transfer invariants pass.
-- Content drafts may be written at any time, but publication must wait for implementation evidence.
 
 ## Work that must not be parallelised prematurely
 
@@ -119,3 +118,7 @@ A module may become a separate service only if one or more are demonstrated:
 - database contention that cannot be solved safely within the current architecture.
 
 The ADR must also document new distributed failure modes, operational cost, data ownership, event contracts, and migration strategy.
+
+## Execution order
+
+The order of work is not the phase order of this document. It is the plan's: see [DECISIONS.md](../../engineering/DECISIONS.md) 3.1 and [PLAN-PRODUCT.md](../../engineering/audit/PLAN-PRODUCT.md).

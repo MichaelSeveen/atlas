@@ -16,9 +16,10 @@ import (
 
 var errRetryMemberRevocation = errors.New("retry member revocation transaction")
 
-// RevokeMember removes only direct viewer/operator authority. Administrator
-// targets remain fail-closed until their step-up and last-administrator policy
-// has an executable owner.
+// RevokeMember ends a viewer's or operator's membership and that member's
+// sessions in the organization. It refuses an administrator: removal by
+// approval and the last-administrator guard are settled (DECISIONS.md 3.5) and
+// not built yet.
 func (store *OrganizationStore) RevokeMember(
 	ctx context.Context,
 	command identity.RevokeOrganizationMemberCommand,

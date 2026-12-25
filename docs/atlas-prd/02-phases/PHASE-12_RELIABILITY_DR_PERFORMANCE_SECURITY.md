@@ -187,38 +187,6 @@ Suggested initial reference targets may be set in the benchmark plan, then revis
 
 Phase 12 passes only when the project can be rebuilt and restored, hostile scenarios are demonstrated, security controls are independently exercised, measured performance is reproducible, all financial invariants pass after stress, and known residual risks are stated plainly.
 
-## X content pillars
-
-### Pillar A — “I load-tested the invariants, not just the endpoint”
-
-- Publish hardware/workload.
-- Show p95/p99 and lock/pool data.
-- Recompute the ledger after load.
-- Discuss bottleneck honestly.
-
-### Pillar B — “My backup worked. Then I tested the dangerous part.”
-
-- Restore before outbox marker.
-- Replay duplicated events.
-- Prove one financial effect.
-
-### Pillar C — “A goroutine leak can become a payment outage”
-
-- Show provider-timeout profile.
-- Fix cancellation/resource ownership.
-- Compare before/after under load.
-
-### Pillar D — “Security test findings I did not hide”
-
-- Publish a sanitized real finding.
-- Threat, exploit, fix, regression test, residual risk.
-- Demonstrate engineering maturity over perfection theatre.
-
-### Pillar E — “Why TPS without a workload model is marketing”
-
-- Explain dataset, contention, auth, audit, and percentiles.
-- Show a misleading empty-table benchmark versus representative run.
-
 ## Do not waste time on
 
 - enormous synthetic TPS on a laptop with correctness disabled;

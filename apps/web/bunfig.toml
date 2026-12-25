@@ -4,3 +4,7 @@ linker = "isolated"
 
 [test]
 root = "./src"
+
+[run]
+# Inside a script, `node` is Bun. Nothing here may need Node.js.
+bun = true

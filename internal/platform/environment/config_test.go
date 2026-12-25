@@ -77,6 +77,23 @@ func TestLocalConfigurationRejectsEndpointOutsideFixedComposeTopology(t *testing
 	}
 }
 
+func TestConfigurationListsOnlyServicesTheCodeUses(t *testing.T) {
+	config := loadCanonicalConfig(t, Local)
+	config.Services = []Service{
+		{Name: "postgres", Address: "postgres:5432", Synthetic: true},
+		{Name: "redis", Address: "redis:6379", Synthetic: true},
+		{Name: "telemetry", Address: "otel-collector:4317", Synthetic: true},
+		{Name: "identity-provider", Address: "keycloak:8080", Synthetic: true},
+	}
+	if err := config.Validate(validationTime); err != nil {
+		t.Fatalf("Validate() with the four services the code uses = %v, want nil", err)
+	}
+	config.Services = append(config.Services, Service{Name: "broker", Address: "broker:4222", Synthetic: true})
+	if err := config.Validate(validationTime); err == nil {
+		t.Fatal("Validate() accepted a broker, which nothing uses")
+	}
+}
+
 func TestConfigurationDecoderRejectsUnknownAndTrailingFields(t *testing.T) {
 	for _, source := range []string{
 		`{"version":1,"unknown":true}`,
@@ -159,7 +176,7 @@ func TestCredentialFingerprintsAreUniqueAcrossPreparedEnvironments(t *testing.T)
 		}
 		for _, line := range strings.Split(strings.TrimSpace(string(content)), "\n") {
 			key, value, _ := strings.Cut(line, "=")
-			if !strings.Contains(key, "PASSWORD") && !strings.HasSuffix(key, "_KEY") && key != "ATLAS_NATS_TOKEN" {
+			if !strings.Contains(key, "PASSWORD") && !strings.HasSuffix(key, "_KEY") {
 				continue
 			}
 			fingerprint := sha256.Sum256([]byte(value))
@@ -169,7 +186,7 @@ func TestCredentialFingerprintsAreUniqueAcrossPreparedEnvironments(t *testing.T)
 			fingerprints[fingerprint] = string(name) + "/" + key
 		}
 	}
-	if len(fingerprints) != 30 {
+	if len(fingerprints) != 26 {
 		t.Fatalf("unexpected credential fingerprint inventory: %d", len(fingerprints))
 	}
 }
@@ -186,9 +203,6 @@ func TestPrepareUpgradesLegacyS04RuntimeCredentialsWithoutRotatingThem(t *testin
 		"ATLAS_ENVIRONMENT=local",
 		"ATLAS_KEYCLOAK_ADMIN=atlas_local_admin",
 		"ATLAS_KEYCLOAK_ADMIN_PASSWORD=legacy-keycloak-password",
-		"ATLAS_MINIO_ROOT_PASSWORD=legacy-minio-password",
-		"ATLAS_MINIO_ROOT_USER=atlas_local_objects",
-		"ATLAS_NATS_TOKEN=legacy-nats-token",
 		"ATLAS_POSTGRES_DB=atlas_local",
 		"ATLAS_POSTGRES_PASSWORD=" + legacyPassword,
 		"ATLAS_POSTGRES_USER=atlas_local_api",

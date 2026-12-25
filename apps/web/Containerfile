@@ -11,7 +11,9 @@ ARG SOURCE_REVISION=development
 LABEL org.opencontainers.image.source="https://github.com/MichaelSeveen/atlas" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \
       org.opencontainers.image.title="Atlas feature-free React route shells"
-RUN apk add --no-cache libgcc libstdc++ \
+# Until the base image ships busybox 1.38.0-r13 or later: three High advisories are fixed there.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client \
+    && apk add --no-cache libgcc libstdc++ \
     && addgroup -S -g 1000 bun \
     && adduser -S -D -H -u 1000 -G bun bun
 WORKDIR /app

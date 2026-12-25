@@ -24,6 +24,8 @@ ARG SOURCE_REVISION=development
 LABEL org.opencontainers.image.source="https://github.com/MichaelSeveen/atlas" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \
       org.opencontainers.image.title="Atlas backend processes"
+# Until the base image ships busybox 1.38.0-r13 or later: three High advisories are fixed there.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
 RUN addgroup -S -g 10001 atlas && adduser -S -D -H -u 10001 -G atlas atlas
 COPY --from=build /out /atlas
 USER 10001:10001

@@ -35,4 +35,4 @@ go tool -modfile=tools/task/go.mod task <name>
 
 The subject is `<area>: <imperative, lower case>`, at most 72 characters, with no full stop. Recent areas are `build`, `ci`, `docs`, `style`, `test` and `web`.
 
-One work package has one branch (`wp/<id>-<slug>`) and one pull request. The full routine is in the [workflow house rules](../../.agents/skills/atlas-house-rules/references/workflow.md).
+One work package has one branch (`wp/<id>-<slug>`) and one pull request. CI runs on every pushed branch and again for the pull request. `main` takes only a pull request whose checks `check` and `test` are green; the session that did the package merges it then. The full routine is in the [workflow house rules](../../.agents/skills/atlas-house-rules/references/workflow.md).

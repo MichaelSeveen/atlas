@@ -17,7 +17,7 @@ Thirty-nine work packages that take the repository from its audited state to a s
 
 ## 2. Order
 
-Rows 1 to 12 are done. Later packages still name them under **Needs**: read that as satisfied. All of it is on `codex/phase-01-plan`, which the owner pushes and merges as one pull request before R2-1 starts ([R1](remediation/R1.md), "Owner's settings").
+Rows 1 to 12 are done. Later packages still name them under **Needs**: read that as satisfied. All of it is on `main` since 2026-12-25 ([R1](remediation/R1.md)).
 
 Run top to bottom. A package starts only when everything in **Needs** is merged. "∥" marks work that can run in a separate session at the same time because it touches different files.
 
@@ -92,10 +92,11 @@ Execute work package <ID> from docs/engineering/audit/remediation/<stage>.md exa
 Read every file it lists under "Read first" before writing anything.
 Write each test in "Tests first" and show it failing before you write the code that passes it.
 Stop and report instead of improvising if the package and the repository disagree.
-When "Accept" passes, show the output and stop. Do not commit or push.
+When "Accept" passes, show the output, commit, push the branch and open the pull request.
+Merge it when the checks `check` and `test` are green. Push nothing else.
 ```
 
-The owner commits and pushes. Where a package's **Accept** names a result only CI can give, it is read once the pull request is open: `ci.yml` runs for a pull request and for `main`, not for a branch that has neither. The session's own work ends when the local commands pass.
+Where a package's **Accept** names a result only CI can give, it is read on the pushed branch: `ci.yml` runs for every pushed branch and again for the pull request.
 
 Review the diff against `workflow.md` §5 before merging. A second session with the `/code-review` skill is a cheap independent read.
 
@@ -106,7 +107,7 @@ Remediation is finished when all of these are true on `main`:
 | Measure | At the audit | On 2026-12-25 | Target |
 |---|---|---|---|
 | Reachable vulnerabilities (govulncheck) | 31 | 0 | 0 |
-| Database tests skipped in CI | all | 0 as written; no run on GitHub yet | 0 |
+| Database tests skipped in CI | all | 0: `test` passes on GitHub and fails on a skip | 0 |
 | Tests that assert on repository text | 59 | the policy tests are deleted (`c4b0c86`); not recounted | 0 |
 | PowerShell scripts | 58 | 0 | 0 |
 | Evidence files in the working tree | 136 | 0 | 0 (archived under tag `archive/process-v1`) |

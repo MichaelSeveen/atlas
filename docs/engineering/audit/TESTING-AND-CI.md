@@ -387,9 +387,9 @@ Pin every action by commit SHA, reusing the SHAs already in the current workflow
 # .github/workflows/ci.yml
 name: ci
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches-ignore: ['dependabot/**']   # Dependabot's branches are tested as pull requests, below
+  pull_request:
 permissions:
   contents: read
 concurrency:
@@ -473,8 +473,12 @@ on:
   schedule:
     - cron: '17 4 * * 1'          # Mondays 04:17 UTC
   workflow_dispatch:
-  pull_request:
-    paths: ['.github/workflows/scheduled.yml']   # a change to this file is proven before it merges
+  push:
+    # A change to this file, or to an image it builds and scans, is proven on the push that makes it.
+    paths:
+      - .github/workflows/scheduled.yml
+      - deploy/local/Containerfile.backend
+      - apps/web/Containerfile
 permissions:
   contents: read
 
@@ -505,7 +509,7 @@ jobs:
           persist-credentials: false
       - run: docker build --file ${{ matrix.file }} --tag atlas-${{ matrix.name }}:scan ${{ matrix.context }}
       - uses: anchore/scan-action@<sha>
-        with: { image: 'atlas-${{ matrix.name }}:scan', fail-build: true, severity-cutoff: high, only-fixed: true }
+        with: { image: 'atlas-${{ matrix.name }}:scan', fail-build: true, severity-cutoff: high, only-fixed: true, output-format: table }   # table: the log names what was found
       - if: matrix.name == 'web'
         name: The image runs the Bun the tests ran on
         run: test "bun@$(docker run --rm --entrypoint bun atlas-web:scan --version)" = "$(jq -r .packageManager apps/web/package.json)"
@@ -537,7 +541,7 @@ jobs:
 
   report:
     needs: [vuln, images, drill, fuzz, e2e]
-    if: always() && github.event_name != 'pull_request'   # a pull request shows its own result; it opens no issue
+    if: always() && github.event_name != 'push'   # a push shows its own result; it opens no issue
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

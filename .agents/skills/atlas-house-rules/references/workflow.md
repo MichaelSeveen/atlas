@@ -46,7 +46,7 @@ Never resolve these by guessing. Never "fix it properly while I'm here".
 - Never touch `docs/atlas-prd/` except the contract files a work package names. Product semantics are not invented during implementation.
 - Never commit generated output that was edited by hand, secrets, real personal data, or anything under a scratch directory.
 - Never print `PASS`. Report what a command printed.
-- Never commit, push, open a pull request or merge unless asked to.
+- Never merge a pull request whose checks `check` and `test` are not both green, and never push to `main` directly. A work-package session commits, pushes its own branch, opens the pull request and merges it when both are green (`DECISIONS.md` 2.3); anything else on GitHub (a tag, a release, a setting, another branch) waits for the owner's word.
 
 ## 5. Self-review
 

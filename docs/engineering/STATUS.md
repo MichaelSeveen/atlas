@@ -51,7 +51,7 @@ Atlas is an identity service with no money in it yet. The ledger, wallets and tr
 - The CI jobs `check` and `test` run these two.
 - The weekly `scheduled` workflow runs govulncheck, image scans, the backup and restore drill and the fuzz targets, and opens an issue when one fails.
 
-No workflow has run on GitHub since the CI was replaced; the first push will be the first run.
+All of it has run on GitHub. On 2026-12-25, on `main` at `847807f`: `ci` passed (`check`, and `test` with the race detector), `scheduled` passed on the push and again started by hand, and the first CodeQL analysis passed. Code scanning, Dependabot and secret scanning show no open alert.
 
 ## Where the work is
 
@@ -64,3 +64,5 @@ The process and evidence system that preceded this is under the tag `archive/pro
 ## Log
 
 Each work package appends one line here when it merges.
+
+- 2026-12-25 · R0 and R1 · process replaced, everything upgraded, repository cut to what is needed · pull request 38, `847807f`

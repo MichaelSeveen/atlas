@@ -17,8 +17,8 @@ Lines marked **D-nn** are the owner's answers of 2026-12-25. The others are rule
 ## 2. How the work is done
 
 1. **D-01** Evidence is a named test that passes in CI on the commit. There are no evidence files, phase gates, attestation lines or scripts that print `PASS`.
-2. **D-16** The plan (`docs/engineering/audit/`) and the house rules (`.agents/skills/atlas-house-rules/`) are part of the repository. Work lands one step per commit. Nothing is pushed until the owner says so.
-3. **D-20** One work package per session and per pull request, done by Sonnet 5.6 at high effort from the plan. The owner merges.
+2. **D-16** The plan (`docs/engineering/audit/`) and the house rules (`.agents/skills/atlas-house-rules/`) are part of the repository. Work lands one step per commit.
+3. **D-20** One work package per session and per pull request, done by Sonnet 5.6 at high effort from the plan. The session pushes its branch, opens the pull request, and merges it when `check` and `test` are green (owner, 2026-12-25); the owner may merge instead. CI also runs on every pushed branch, so a result does not wait for the pull request.
 4. `main` changes only through a pull request whose required checks, `check` and `test`, are green. No direct push, no force push.
 5. **D-03, D-23** Go and Bun run at their newest stable release and move within a month of each new one. Every other dependency is raised weekly by Dependabot, one pull request per ecosystem.
 6. The web app is compiled by TypeScript 7. The tool that generates API types still needs the TypeScript 5 compiler API, so it has a manifest of its own, `tools/openapi-types`, and is the only place TypeScript 5 exists. It moves when its publisher supports TypeScript 7.

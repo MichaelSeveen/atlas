@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
       - run: docker build --file ${{ matrix.file }} --tag atlas-${{ matrix.name }}:scan ${{ matrix.context }}
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
-        with: { image: 'atlas-${{ matrix.name }}:scan', fail-build: true, severity-cutoff: high, only-fixed: true }
+        with: { image: 'atlas-${{ matrix.name }}:scan', fail-build: true, severity-cutoff: high, only-fixed: true, output-format: table }   # table: the log names what was found
       - if: matrix.name == 'web'
         name: The image runs the Bun the tests ran on
         run: test "bun@$(docker run --rm --entrypoint bun atlas-web:scan --version)" = "$(jq -r .packageManager apps/web/package.json)"

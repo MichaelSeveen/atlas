@@ -42,8 +42,10 @@ tasks:
     desc: Contract is compatible with main and the generated types are current.
     deps: [web:install]
     cmds:
-      - '{{.OASDIFF}} breaking --fail-on ERR --severity-levels tools/oasdiff/levels.txt origin/main:{{.OPENAPI}} {{.OPENAPI}}'   # oasdiff reads the first one from git itself
+      # oasdiff reads the first one from git itself. Until R3-5: the ignore file names the removals of the operations that moved to openapi.planned.yaml.
+      - '{{.OASDIFF}} breaking --fail-on ERR --severity-levels tools/oasdiff/levels.txt --err-ignore docs/atlas-prd/03-contracts/removed-operations.txt origin/main:{{.OPENAPI}} {{.OPENAPI}}'
       - cd apps/web && bun run check:api   # fails if the generated types are stale
+      - cd apps/web && bun run check:planned   # the planned document parses and every $ref resolves; the output is thrown away
 
   test:db:
     desc: Every Go test and the four shell tests of the database, on real PostgreSQL and Redis. Nothing may skip.

@@ -6,6 +6,7 @@
   "scripts": {
     "build": "bun build ./src/main.tsx --outdir ./dist --target browser --minify",
     "check:api": "bun run --cwd ../../tools/openapi-types check",
+    "check:planned": "bun run --cwd ../../tools/openapi-types check:planned",
     "generate:api": "bun run --cwd ../../tools/openapi-types generate",
     "lint": "bun run typecheck",
     "start": "bun run ./src/server.ts",

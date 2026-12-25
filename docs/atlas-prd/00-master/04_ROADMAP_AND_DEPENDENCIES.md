@@ -118,3 +118,7 @@ A module may become a separate service only if one or more are demonstrated:
 - database contention that cannot be solved safely within the current architecture.
 
 The ADR must also document new distributed failure modes, operational cost, data ownership, event contracts, and migration strategy.
+
+## Execution order
+
+The order of work is not the phase order of this document. It is the plan's: see [DECISIONS.md](../../engineering/DECISIONS.md) 3.1 and [PLAN-PRODUCT.md](../../engineering/audit/PLAN-PRODUCT.md).

@@ -28,7 +28,8 @@ type Recorder interface {
 	Record(context.Context, Transaction, Event) error
 }
 
-// Event contains the minimum safe, append-only fields ratified by ADR 0014.
+// Event is one audit record. It holds only what is safe to keep about an action,
+// and once written it is never changed or deleted.
 type Event struct {
 	AuditEventID        identifier.ID
 	ActorID             identifier.ID

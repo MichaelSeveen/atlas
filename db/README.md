@@ -1,23 +1,27 @@
-# Database and Phase 01 identity persistence
+# Database
 
-This directory retains the Phase 00 database controls and owns the P01-S03 migration, seed, role,
-tenant-isolation, and recovery mechanics plus the P01-S04 OIDC transaction and durable
-application-session lifecycle for the ratified `atlas_identity` and `atlas_audit` schemas. It
-contains no wallet, ledger, balance, payment, transfer, outbox, or other financial state.
+PostgreSQL 18, with four schemas: `atlas_foundation`, `atlas_identity`, `atlas_audit` and `atlas_operations`. None holds money: there is no wallet, ledger or transfer table.
 
-- `roles/` bootstraps distinct migration, API, worker, reporting-read, backup, and disabled break-glass identities in the synthetic PostgreSQL cluster.
-- `migrations/` contains ordered forward migrations plus mandatory lock, timeout, representative-data, space, query-plan, forward-fix, and rollback metadata.
-- `seeds/` contains the checksum-bound deterministic Phase 01 identity/authorization catalogue and
-  synthetic principal, tenant, revoked-session, and audit fixtures. The loader is transactional,
-  idempotent, policy-digest-bound, and fails on seeded-row drift.
-- `migrations/MANIFEST.sha256` and `seeds/MANIFEST.sha256` are released-history boundaries. A
-  released artifact is never edited, removed, or reordered; corrections use a new migration or
-  seed version.
+| Directory | Holds |
+|---|---|
+| `roles/` | `bootstrap.sql` creates six roles: `atlas_migration`, `atlas_api`, `atlas_worker`, `atlas_reporting_read`, `atlas_backup`, and `atlas_break_glass`, whose password is created already expired |
+| `migrations/` | 15 SQL files, each with a `.metadata.json` beside it, and `MANIFEST.sha256` |
+| `seeds/` | 5 synthetic data files, their loaders and `MANIFEST.sha256` |
+| `tools/` | the scripts that apply migrations and seeds |
+| `tests/` | shell tests that run inside the PostgreSQL container |
+| `recovery/` | the scripts of the backup and restore drill |
 
-The repository-owned `dbctl verify` command checks the closed migration inventory and its checksums before any database command runs. PostgreSQL applies each migration with `ON_ERROR_STOP`, an explicit transaction, `lock_timeout=500ms`, and `statement_timeout=5s`.
+## Who runs what
 
-Local recovery uses PostgreSQL physical base backup, WAL archiving, `pg_verifybackup`, and a
-separate internal-only restore service. It proves migration and seed checksums, product rows,
-insert-only Audit grants, and that a post-target authority resurrection cannot replace the
-revoked session restored at the target. Developer volumes remain unencrypted at rest, so this is
-synthetic local/reference recovery evidence, not production disaster-recovery or key-custody proof.
+- `task test:db` bootstraps the roles, applies the migrations and seeds, then runs `migration_lanes.sh`, `phase01_identity.sh`, `role_matrix.sh`, `lock_timeout.sh` and the Go tests.
+- `task db:drill` takes a base backup, archives the write-ahead log, restores to a point in time into a second server and runs `recovery/verify-restore.sh`. It uses `tests/phase01_credential_recovery.sh`.
+- No task runs `tests/phase01_session_repository.sh`.
+
+`task` means `go tool -modfile=tools/task/go.mod task`.
+
+## Rules
+
+- A migration or seed that has been applied is not edited: add a new one. The apply scripts stop when an applied file's checksum has changed. The migration history is rewritten once, at the end of work package R4 ([DECISIONS.md](../docs/engineering/DECISIONS.md) 3.8).
+- The seed script checks `seeds/MANIFEST.sha256`. No task or workflow checks `migrations/MANIFEST.sha256`; `go run ./cmd/dbctl verify` does, by hand.
+
+The drill works on unencrypted local volumes with synthetic data. It shows the restore mechanics, not a production recovery plan.

@@ -12,8 +12,8 @@ This is not an MVP brief, a generated backlog dump, a licensed financial product
 - 398 stable product/control requirements.
 - 60 explicit threat scenarios.
 - 154 centralized adversarial tests, in addition to phase-specific tests.
-- 30-path OpenAPI 3.1.1 reference contract and 17-message AsyncAPI 3.0.0 event contract.
-- Architecture, security, privacy, reliability, DR, API, testing, governance, and evidence templates.
+- OpenAPI 3.1.1 contract in two files, implemented and planned, and 17-message AsyncAPI 3.0.0 event contract.
+- Architecture, security, privacy, reliability, DR, API, testing and governance documents, and three templates.
 
 Counts describe this PRD pack, not implemented product capability.
 
@@ -65,17 +65,9 @@ internal/
   reporting/
   audit/
   platform/
-contracts/
-  openapi/
-  asyncapi/
 db/
   migrations/
   queries/
-evidence/
-docs/
-  adr/
-  runbooks/
-  threat-models/
 ```
 
 The exact folders may change, but dependency and data ownership boundaries may not become implicit.
@@ -118,7 +110,8 @@ The exact folders may change, but dependency and data ownership boundaries may n
 
 ### 03 — API and event contracts
 
-- [`openapi.yaml`](03-contracts/openapi.yaml)
+- [`openapi.yaml`](03-contracts/openapi.yaml): the implemented operations
+- `openapi.planned.yaml`, beside it: the planned operations
 - [`asyncapi.yaml`](03-contracts/asyncapi.yaml)
 - [`API_DOCUMENTATION_GUIDE.md`](03-contracts/API_DOCUMENTATION_GUIDE.md)
 - [`ERROR_CATALOG.md`](03-contracts/ERROR_CATALOG.md)
